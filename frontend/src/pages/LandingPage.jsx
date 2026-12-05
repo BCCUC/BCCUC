@@ -1,356 +1,288 @@
-
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './LandingPage.css'
 
-const features = [
-  {
-    number: '01',
-    title: 'Player Statistics',
-    description:
-      'Explore player profiles, batting records, bowling figures and career performances.',
-    icon: '🏏',
-    link: '#statistics',
-  },
-  {
-    number: '02',
-    title: 'Live Score Updates',
-    description:
-      'Follow every run, wicket, over and match update in real time.',
-    icon: '📊',
-    link: '#live',
-  },
-  {
-    number: '03',
-    title: 'Tournament Management',
-    description:
-      'Stay updated with tournaments, teams, fixtures and match results.',
-    icon: '🏆',
-    link: '#tournaments',
-  },
+const players = {
+  batting: [
+    { name: 'A. Perera', role: 'Opening batter', main: 1248, label: 'Runs', bars: [['Average', 48.2, 60], ['Strike rate', 136, 180], ['Fifties', 9, 12]] },
+    { name: 'R. Khan', role: 'Middle order', main: 934, label: 'Runs', bars: [['Average', 39.1, 60], ['Strike rate', 151, 180], ['Fifties', 6, 12]] },
+    { name: 'S. Mehta', role: 'All-rounder', main: 612, label: 'Runs', bars: [['Average', 31.4, 60], ['Strike rate', 128, 180], ['Fifties', 3, 12]] },
+  ],
+  bowling: [
+    { name: 'D. Fernando', role: 'Fast bowler', main: 54, label: 'Wickets', bars: [['Economy', 6.8, 10], ['Average', 17.3, 30], ['Best figures', 5, 7]] },
+    { name: 'T. Rao', role: 'Spinner', main: 41, label: 'Wickets', bars: [['Economy', 5.9, 10], ['Average', 19.8, 30], ['Best figures', 4, 7]] },
+    { name: 'S. Mehta', role: 'All-rounder', main: 23, label: 'Wickets', bars: [['Economy', 7.4, 10], ['Average', 24.6, 30], ['Best figures', 3, 7]] },
+  ],
+}
+
+const fixtures = [
+  { a: 'Royal Strikers', b: 'City Blazers', when: 'Sat, 10:00', tag: 'Group A' },
+  { a: 'Harbour XI', b: 'Northside CC', when: 'Sat, 14:30', tag: 'Group B' },
+  { a: 'Royal Strikers', b: 'Harbour XI', when: 'Sun, 10:00', tag: 'Semi-final' },
 ]
 
-function LandingPage() {
+const table = [
+  ['Royal Strikers', 6, 5, 10],
+  ['Harbour XI', 6, 4, 8],
+  ['City Blazers', 6, 2, 4],
+  ['Northside CC', 6, 1, 2],
+]
+
+const balls = ['1', '•', '4', 'W', '2', '6']
+
+function useCountUp(target, start) {
+  const [v, setV] = useState(0)
   useEffect(() => {
-    const elements = document.querySelectorAll('.scroll-reveal')
-
-    if (!('IntersectionObserver' in window)) {
-      elements.forEach((element) => {
-        element.classList.add('is-visible')
-      })
-      return
+    if (!start) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) return setV(target)
+    let raf
+    const t0 = performance.now()
+    const tick = (t) => {
+      const p = Math.min((t - t0) / 1400, 1)
+      setV(Math.round(target * (1 - Math.pow(1 - p, 3))))
+      if (p < 1) raf = requestAnimationFrame(tick)
     }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, start])
+  return v
+}
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible')
-            observer.unobserve(entry.target)
-          }
-        })
-      },
-      {
-        threshold: 0.12,
-        rootMargin: '0px 0px -40px 0px',
-      }
-    )
+function useInView() {
+  const ref = useRef(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !('IntersectionObserver' in window)) return setSeen(true)
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && (setSeen(true), io.disconnect()), { threshold: 0.3 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return [ref, seen]
+}
 
-    elements.forEach((element) => observer.observe(element))
+function Stat({ value, suffix = '', label, seen }) {
+  const n = useCountUp(value, seen)
+  return (
+    <div className="lp-stat">
+      <strong>{n.toLocaleString()}{suffix}</strong>
+      <span>{label}</span>
+    </div>
+  )
+}
 
-    return () => observer.disconnect()
+function LandingPage() {
+  const [scrolled, setScrolled] = useState(false)
+  const [mode, setMode] = useState('batting')
+  const [idx, setIdx] = useState(0)
+  const [statsRef, statsSeen] = useInView()
+
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 12)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
   }, [])
 
+  const p = players[mode][idx]
+
   return (
-    <div className="landing-page">
-
-      {/* NAVBAR */}
-      <header className="landing-navbar">
-
-        <a href="#home" className="landing-brand">
-          <span className="landing-brand-icon">B</span>
-          <span>
-            BCCUC<span className="landing-brand-dot">.</span>
-          </span>
-        </a>
-
-        <nav className="landing-nav-links">
+    <div className="lp">
+      <header className={`lp-nav ${scrolled ? 'is-scrolled' : ''}`}>
+        <a href="#home" className="lp-brand"><span className="lp-brand-mark" aria-hidden="true" />BCCUC</a>
+        <nav className="lp-links" aria-label="Main">
           <a href="#home">Home</a>
-          <a href="#statistics">Player Stats</a>
-          <a href="#live">Live Scores</a>
+          <a href="#statistics">Player stats</a>
+          <a href="#live">Live scores</a>
           <a href="#tournaments">Tournaments</a>
         </nav>
-
-        <a href="/register" className="landing-nav-button">
-          Be a Member <span>↗</span>
-        </a>
-
+        <a href="/register" className="lp-btn lp-btn-red lp-btn-sm">Become a member</a>
       </header>
 
       <main>
-
-        {/* HERO SECTION */}
-        <section className="landing-hero" id="home">
-
-          <div className="landing-hero-content">
-
-            <div className="landing-eyebrow">
-              <span className="landing-eyebrow-line" />
-              THE HOME OF CRICKET
-            </div>
-
+        {/* HERO */}
+        <section className="lp-hero" id="home">
+          <div className="lp-glow" aria-hidden="true" />
+          <div className="lp-hero-copy">
+            <p className="lp-kicker"><i /> Your cricket community, connected</p>
             <h1>
-              Every Run.
-              <br />
-              Every <span>Moment.</span>
-              <br />
-              Every Victory.
+              Every ball.<br />
+              Every run.<br />
+              <span>Every record.</span>
             </h1>
-
-            <p>
-              Your cricket community, connected.
-              Track player performances, follow live matches
-              and experience tournaments like never before.
+            <p className="lp-lead">
+              Player statistics, live scores and tournament results from your club,
+              in one place that never loses a delivery.
             </p>
-
-            <div className="landing-hero-actions">
-
-              <a href="#live" className="landing-primary-button">
-                Explore Live Scores <span>→</span>
-              </a>
-
-              <a href="#statistics" className="landing-secondary-button">
-                Player Statistics
-              </a>
-
+            <div className="lp-actions">
+              <a href="#live" className="lp-btn lp-btn-red">See live scores</a>
+              <a href="#statistics" className="lp-btn lp-btn-light">Browse player stats</a>
             </div>
-
-            <div className="landing-hero-note">
-              <span className="landing-note-dot" />
-              ONE PLATFORM. EVERY CRICKET MOMENT.
-            </div>
-
           </div>
 
-          <div className="landing-hero-visual">
-
-            <div className="landing-hero-image-overlay" />
-
-            <div className="landing-hero-card">
-
-              <span className="landing-hero-card-label">
-                YOUR GAME. YOUR RECORD.
-              </span>
-
-              <h3>
-                Built for
-                <br />
-                the love of cricket.
-              </h3>
-
-              <span className="landing-hero-card-icon">🏏</span>
-
-            </div>
-
-            <span className="landing-hero-index">
-              BCCUC / 001
-            </span>
-
+          <div className="lp-hero-art" aria-hidden="true">
+            <svg viewBox="0 0 400 520" className="lp-field">
+              <defs>
+                <pattern id="lpMow" width="400" height="80" patternUnits="userSpaceOnUse">
+                  <rect width="400" height="40" fill="#2a7248" />
+                  <rect y="40" width="400" height="40" fill="#2f7d4f" />
+                </pattern>
+              </defs>
+              <rect width="400" height="520" rx="26" fill="url(#lpMow)" />
+              <ellipse cx="200" cy="260" rx="170" ry="230" fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth="2" strokeDasharray="4 8" />
+              <rect x="170" y="50" width="60" height="420" rx="5" fill="#d8b878" />
+              <path d="M165 90h70M165 430h70" stroke="#fff" strokeWidth="3" />
+              <path d="M188 78v24M200 78v24M212 78v24M188 418v24M200 418v24M212 418v24" stroke="#0a1530" strokeWidth="3" strokeLinecap="round" />
+              <path className="lp-trace lp-trace-1" d="M200 96 L200 410" />
+              <path className="lp-trace lp-trace-2" d="M200 410 Q 310 300 355 90" />
+              <circle className="lp-ball-fly" r="9" />
+            </svg>
+            <span className="lp-chip lp-chip-a">SIX <b>6</b></span>
+            <span className="lp-chip lp-chip-b">Wicket <b>W</b></span>
           </div>
-
-          <div className="landing-hero-bottom">
-            <span>SCROLL TO EXPLORE</span>
-            <span>↓</span>
-          </div>
-
         </section>
 
-        {/* FEATURES SECTION */}
-        <section className="landing-overview" id="statistics">
+        {/* STATS */}
+        <section className="lp-numbers" ref={statsRef} aria-label="Club numbers">
+          <Stat value={1200} suffix="+" label="Matches scored" seen={statsSeen} />
+          <Stat value={340} label="Registered players" seen={statsSeen} />
+          <Stat value={48} label="Tournaments run" seen={statsSeen} />
+          <Stat value={26500} suffix="+" label="Runs recorded" seen={statsSeen} />
+        </section>
 
-          <div className="landing-section-heading scroll-reveal">
-
-            <div>
-              <span className="landing-section-label">
-                THE PLATFORM
-              </span>
-
-              <h2>
-                Cricket, <span>simplified.</span>
-              </h2>
-            </div>
-
-            <p>
-              Everything you need to follow the game,
-              all in one place.
-            </p>
-
+        {/* PLAYER STATS */}
+        <section className="lp-section" id="statistics">
+          <div className="lp-head">
+            <h2>Know every player's story.</h2>
+            <p>Pick a player to see how their season is going. Sample data shown.</p>
           </div>
 
-          <div className="landing-feature-grid">
+          <div className="lp-stats-panel">
+            <div className="lp-side">
+              <div className="lp-toggle" role="tablist">
+                {['batting', 'bowling'].map((m) => (
+                  <button key={m} role="tab" aria-selected={mode === m}
+                    className={mode === m ? 'is-on' : ''}
+                    onClick={() => { setMode(m); setIdx(0) }}>
+                    {m === 'batting' ? 'Batting' : 'Bowling'}
+                  </button>
+                ))}
+              </div>
+              <ul className="lp-players">
+                {players[mode].map((pl, i) => (
+                  <li key={pl.name}>
+                    <button className={i === idx ? 'is-on' : ''} onClick={() => setIdx(i)}>
+                      <span className="lp-avatar">{pl.name.split(' ')[1][0]}</span>
+                      <span>{pl.name}<small>{pl.role}</small></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
-            {features.map((feature, index) => (
-
-              <a
-                href={feature.link}
-                className={`landing-feature-card scroll-reveal delay-${index + 1}`}
-                key={feature.number}
-              >
-
-                <div className="landing-feature-top">
-
-                  <span>{feature.number}</span>
-
-                  <span className="landing-feature-icon">
-                    {feature.icon}
-                  </span>
-
+            <div className="lp-detail" key={mode + idx}>
+              <div className="lp-big">
+                <strong>{p.main.toLocaleString()}</strong>
+                <span>{p.label} this season</span>
+              </div>
+              {p.bars.map(([name, val, max]) => (
+                <div className="lp-bar" key={name}>
+                  <div><span>{name}</span><b>{val}</b></div>
+                  <i><u style={{ width: `${Math.min(100, (val / max) * 100)}%` }} /></i>
                 </div>
-
-                <h3>{feature.title}</h3>
-
-                <p>{feature.description}</p>
-
-                <span className="landing-feature-arrow">↗</span>
-
-              </a>
-
-            ))}
-
+              ))}
+            </div>
           </div>
-
         </section>
 
-        {/* LIVE SCORES SECTION */}
-        <section className="landing-live-section" id="live">
-
-          <div className="landing-section-heading scroll-reveal">
-
-            <div>
-              <span className="landing-section-label">
-                MATCH CENTRE
-              </span>
-
-              <h2>
-                Follow the <span>action.</span>
-              </h2>
+        {/* LIVE */}
+        <section className="lp-live" id="live">
+          <div className="lp-live-inner">
+            <div className="lp-live-copy">
+              <span className="lp-pill"><i /> No live match right now</span>
+              <h2>Follow the match as it happens.</h2>
+              <p>
+                When a tournament match begins, its score and ball-by-ball updates
+                appear here. The card shows how it will look.
+              </p>
+              <a href="/live-scores" className="lp-btn lp-btn-red">View all matches</a>
             </div>
 
-            <span className="landing-live-status">
-              <span className="landing-note-dot" />
-              LIVE SCORE CENTRE
-            </span>
-
+            <div className="lp-board" aria-label="Sample scoreboard">
+              <div className="lp-board-head"><span>Sample match</span><span>Preview</span></div>
+              <div className="lp-board-score">
+                <div><small>Royal Strikers</small><strong>142<em>/4</em></strong></div>
+                <div className="lp-board-over"><small>Overs</small><b>14.3</b><small>Run rate 9.79</small></div>
+              </div>
+              <div className="lp-over">
+                <span>This over</span>
+                <div className="lp-balls">
+                  {balls.map((b, i) => (
+                    <span key={i} className={`lp-ball ${b === 'W' ? 'is-wicket' : ''} ${b === '4' || b === '6' ? 'is-boundary' : ''}`}>{b}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
-
-          <div className="landing-empty-match scroll-reveal">
-
-            <div className="landing-empty-icon">🏏</div>
-
-            <h3>No live matches right now</h3>
-
-            <p>
-              When a tournament match begins, its live score
-              and ball-by-ball updates will appear here.
-            </p>
-
-            <span className="landing-coming-soon">
-              LIVE UPDATES COMING SOON
-            </span>
-
-          </div>
-
-          <div className="landing-view-all">
-            <a href="/live-scores">
-              View All Matches <span>→</span>
-            </a>
-          </div>
-
         </section>
 
-        {/* TOURNAMENT SECTION */}
-        <section className="landing-tournament-section" id="tournaments">
-
-          <div className="landing-tournament-content scroll-reveal">
-
-            <span className="landing-section-label">
-              BE PART OF THE GAME
-            </span>
-
-            <h2>
-              More than a game.
-              <br />
-              It's a <span>community.</span>
-            </h2>
-
-            <p>
-              Join BCCUC and become part of the cricket community.
-              Access member features and participate in tournament
-              score management.
-            </p>
-
-            <a href="/register" className="landing-primary-button">
-              Become a Member <span>→</span>
-            </a>
-
+        {/* TOURNAMENTS */}
+        <section className="lp-section" id="tournaments">
+          <div className="lp-head">
+            <h2>Tournaments, fixtures and tables.</h2>
+            <p>Members help run every event by entering and managing scores.</p>
           </div>
 
-          <div className="landing-tournament-decoration scroll-reveal">
+          <div className="lp-tour">
+            <div className="lp-fixtures">
+              <h3>Upcoming fixtures</h3>
+              {fixtures.map((f) => (
+                <div className="lp-fixture" key={f.a + f.b}>
+                  <div><b>{f.a}</b><span>vs</span><b>{f.b}</b></div>
+                  <small>{f.when} · {f.tag}</small>
+                </div>
+              ))}
+            </div>
 
-            <span>🏆</span>
-
-            <div>PLAY. PERFORM. PROGRESS.</div>
-
+            <div className="lp-standings">
+              <h3>Points table</h3>
+              <table>
+                <thead><tr><th>Team</th><th>P</th><th>W</th><th>Pts</th></tr></thead>
+                <tbody>
+                  {table.map((r, i) => (
+                    <tr key={r[0]} className={i === 0 ? 'is-top' : ''}>
+                      <td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-
         </section>
 
-        {/* MEMBERSHIP SECTION */}
-        <section className="landing-membership-section scroll-reveal" id="membership">
-
-          <span className="landing-section-label">
-            JOIN THE COMMUNITY
-          </span>
-
-          <h2>
-            Ready to be a <span>member?</span>
-          </h2>
-
-          <p>
-            Register your account and get access to the BCCUC
-            member platform. Accounts are activated after
-            administrator approval.
-          </p>
-
-          <a href="/register" className="landing-primary-button">
-            Member Registration <span>→</span>
-          </a>
-
-          <div className="landing-login-link">
-            Already a member? <a href="/login">Login here</a>
+        {/* MEMBERSHIP */}
+        <section className="lp-join" id="membership">
+          <div>
+            <h2>Ready to join the club?</h2>
+            <p>Register your account. It is activated once an administrator approves it.</p>
           </div>
-
+          <ol>
+            <li><b>1</b>Register</li>
+            <li><b>2</b>Get approved</li>
+            <li><b>3</b>Start playing</li>
+          </ol>
+          <div className="lp-join-cta">
+            <a href="/register" className="lp-btn lp-btn-chalk">Register as a member</a>
+            <span>Already a member? <a href="/login">Log in</a></span>
+          </div>
         </section>
-
       </main>
 
-      {/* FOOTER */}
-      <footer className="landing-footer">
-
-        <a href="#home" className="landing-brand">
-          <span className="landing-brand-icon">B</span>
-          <span>
-            BCCUC<span className="landing-brand-dot">.</span>
-          </span>
-        </a>
-
+      <footer className="lp-footer">
+        <a href="#home" className="lp-brand"><span className="lp-brand-mark" aria-hidden="true" />BCCUC</a>
         <p>Cricket. Statistics. Competition.</p>
-
-        <span>
-          © {new Date().getFullYear()} BCCUC. All rights reserved.
-        </span>
-
+        <span>© {new Date().getFullYear()} BCCUC. All rights reserved.</span>
       </footer>
-
     </div>
   )
 }
