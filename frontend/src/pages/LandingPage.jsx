@@ -116,7 +116,7 @@ function LandingPage() {
             </p>
             <div className="lp-actions">
               <a href="#live" className="lp-btn lp-btn-red">See live scores</a>
-              <a href="#statistics" className="lp-btn lp-btn-light">Browse player stats</a>
+              <a href="/player-stats" className="lp-btn lp-btn-light">Browse player stats</a>
             </div>
           </div>
 
