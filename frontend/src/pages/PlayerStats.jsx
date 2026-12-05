@@ -1,134 +1,215 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './PlayerStats.css'
 
 // TEMPORARY SAMPLE DATA
-// Later, this will be replaced with data fetched from the BCCUC backend API.
+// Later, replace with data fetched from the BCCUC backend API.
 const samplePlayers = [
-  {
-    id: 'player-001',
-    name: 'A. Perera',
-    fullName: 'Amal Perera',
-    role: 'Batter',
-    team: 'Royal Strikers',
-    season: '2026',
+  { id: 'player-001', name: 'A. Perera', fullName: 'Amal Perera', role: 'Batter', team: 'Royal Strikers', season: '2026',
     batting: { matches: 12, runs: 1248, average: 48.2, strikeRate: 136.0, highest: 112, fifties: 9, hundreds: 2 },
-    bowling: { wickets: 2, economy: 8.4, average: 31.5, best: '1/18' },
-  },
-  {
-    id: 'player-002',
-    name: 'R. Khan',
-    fullName: 'Rizwan Khan',
-    role: 'Batter',
-    team: 'City Blazers',
-    season: '2026',
+    bowling: { wickets: 2, economy: 8.4, average: 31.5, best: '1/18' } },
+  { id: 'player-002', name: 'R. Khan', fullName: 'Rizwan Khan', role: 'Batter', team: 'City Blazers', season: '2026',
     batting: { matches: 11, runs: 934, average: 39.1, strikeRate: 151.0, highest: 98, fifties: 6, hundreds: 0 },
-    bowling: { wickets: 1, economy: 9.2, average: 42.0, best: '1/24' },
-  },
-  {
-    id: 'player-003',
-    name: 'S. Mehta',
-    fullName: 'Sanjay Mehta',
-    role: 'All-rounder',
-    team: 'Royal Strikers',
-    season: '2026',
+    bowling: { wickets: 1, economy: 9.2, average: 42.0, best: '1/24' } },
+  { id: 'player-003', name: 'S. Mehta', fullName: 'Sanjay Mehta', role: 'All-rounder', team: 'Royal Strikers', season: '2026',
     batting: { matches: 10, runs: 612, average: 31.4, strikeRate: 128.0, highest: 76, fifties: 3, hundreds: 0 },
-    bowling: { wickets: 23, economy: 7.4, average: 24.6, best: '3/19' },
-  },
-  {
-    id: 'player-004',
-    name: 'D. Fernando',
-    fullName: 'Dilan Fernando',
-    role: 'Bowler',
-    team: 'Harbour XI',
-    season: '2026',
+    bowling: { wickets: 23, economy: 7.4, average: 24.6, best: '3/19' } },
+  { id: 'player-004', name: 'D. Fernando', fullName: 'Dilan Fernando', role: 'Bowler', team: 'Harbour XI', season: '2026',
     batting: { matches: 12, runs: 156, average: 15.6, strikeRate: 105.4, highest: 32, fifties: 0, hundreds: 0 },
-    bowling: { wickets: 54, economy: 6.8, average: 17.3, best: '5/21' },
-  },
-  {
-    id: 'player-005',
-    name: 'T. Rao',
-    fullName: 'Tarun Rao',
-    role: 'Bowler',
-    team: 'Northside CC',
-    season: '2026',
+    bowling: { wickets: 54, economy: 6.8, average: 17.3, best: '5/21' } },
+  { id: 'player-005', name: 'T. Rao', fullName: 'Tarun Rao', role: 'Bowler', team: 'Northside CC', season: '2026',
     batting: { matches: 9, runs: 84, average: 12.0, strikeRate: 96.5, highest: 21, fifties: 0, hundreds: 0 },
-    bowling: { wickets: 41, economy: 5.9, average: 19.8, best: '4/16' },
-  },
-  {
-    id: 'player-006',
-    name: 'M. Silva',
-    fullName: 'Milan Silva',
-    role: 'All-rounder',
-    team: 'City Blazers',
-    season: '2025',
+    bowling: { wickets: 41, economy: 5.9, average: 19.8, best: '4/16' } },
+  { id: 'player-006', name: 'M. Silva', fullName: 'Milan Silva', role: 'All-rounder', team: 'City Blazers', season: '2025',
     batting: { matches: 8, runs: 428, average: 35.7, strikeRate: 132.5, highest: 81, fifties: 4, hundreds: 0 },
-    bowling: { wickets: 18, economy: 7.1, average: 22.4, best: '3/22' },
-  },
+    bowling: { wickets: 18, economy: 7.1, average: 22.4, best: '3/22' } },
 ]
 
-const formatNumber = (value) => Number(value).toLocaleString('en-IN')
+const ALL_TEAMS = 'All teams'
+const ALL_SEASONS = 'All seasons'
+const ALL_ROLES = 'All roles'
+
+const fmtInt = (v) => Number(v).toLocaleString('en-IN')
+const fmtDec = (v) => Number(v).toFixed(1)
+// Best figures "5/21": wickets first, then fewer runs conceded
+const bestScore = (best) => {
+  const [w, r] = String(best).split('/').map(Number)
+  return w * 1000 - r
+}
+
+// One definition per metric drives the cards, the sort menu and the leaderboards.
+const METRICS = {
+  batting: [
+    { key: 'runs', label: 'Runs', sortLabel: 'Most runs', get: (p) => p.batting.runs, show: fmtInt, order: 'desc' },
+    { key: 'average', label: 'Average', sortLabel: 'Highest average', get: (p) => p.batting.average, show: fmtDec, order: 'desc' },
+    { key: 'strikeRate', label: 'Strike rate', sortLabel: 'Highest strike rate', get: (p) => p.batting.strikeRate, show: fmtDec, order: 'desc' },
+    { key: 'highest', label: 'High score', sortLabel: 'Highest score', get: (p) => p.batting.highest, show: String, order: 'desc' },
+  ],
+  bowling: [
+    { key: 'wickets', label: 'Wickets', sortLabel: 'Most wickets', get: (p) => p.bowling.wickets, show: String, order: 'desc' },
+    { key: 'economy', label: 'Economy', sortLabel: 'Best economy', get: (p) => p.bowling.economy, show: fmtDec, order: 'asc' },
+    { key: 'average', label: 'Average', sortLabel: 'Best average', get: (p) => p.bowling.average, show: fmtDec, order: 'asc' },
+    { key: 'best', label: 'Best', sortLabel: 'Best figures', get: (p) => bestScore(p.bowling.best), show: (v, p) => p.bowling.best, order: 'desc' },
+  ],
+}
+
+const ROLE_CLASS = { Batter: 'batter', Bowler: 'bowler', 'All-rounder': 'allrounder' }
+const initials = (name) => name.replace(/\./g, '').split(' ').map((s) => s[0]).join('')
+
+function Batter() {
+  return (
+    <svg className="ps-batter" viewBox="-40 0 280 320" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="ps-wood" x1="0" x2="1">
+          <stop offset="0" stopColor="#f0d49a" />
+          <stop offset=".5" stopColor="#ffeec7" />
+          <stop offset="1" stopColor="#d3ad68" />
+        </linearGradient>
+      </defs>
+
+      <ellipse className="ps-batter-shadow" cx="110" cy="301" rx="105" ry="7" />
+      <path className="ps-crease" d="M-40 301h280" />
+
+      <g className="ps-batter-figure">
+        {/* back leg */}
+        <rect x="120" y="204" width="22" height="44" rx="9" fill="#d5dceb" />
+        <rect x="118" y="238" width="25" height="55" rx="10" fill="#f3e8cb" stroke="#cdbb8d" strokeWidth="1.5" />
+        <rect x="121" y="252" width="19" height="3" fill="#cdbb8d" />
+        <rect x="121" y="268" width="19" height="3" fill="#cdbb8d" />
+        <path d="M114 292h34v8h-38z" fill="#101a3a" />
+
+        {/* front leg */}
+        <rect x="91" y="204" width="23" height="44" rx="9" fill="#e9edf5" />
+        <rect x="88" y="238" width="26" height="55" rx="10" fill="#fbf2d9" stroke="#cdbb8d" strokeWidth="1.5" />
+        <rect x="91" y="252" width="20" height="3" fill="#cdbb8d" />
+        <rect x="91" y="268" width="20" height="3" fill="#cdbb8d" />
+        <path d="M78 292h38v8h-42z" fill="#101a3a" />
+
+        <g className="ps-batter-upper">
+          {/* torso */}
+          <rect x="94" y="128" width="50" height="92" rx="20" fill="#e63946" />
+          <rect x="94" y="206" width="50" height="14" rx="6" fill="#0a1530" />
+          <path d="M104 150h30" stroke="#fff" strokeOpacity=".35" strokeWidth="3" strokeLinecap="round" />
+
+          {/* neck and head */}
+          <rect x="108" y="116" width="14" height="18" rx="6" fill="#c98b5e" />
+          <circle cx="112" cy="104" r="17" fill="#d99a6c" />
+          {/* helmet shell */}
+          <path d="M93 106a19 19 0 0 1 38-6v10h-38z" fill="#2a3f7a" />
+          <path d="M93 106h9l2 6" fill="none" stroke="#2a3f7a" strokeWidth="3" strokeLinecap="round" />
+          {/* grille */}
+          <path d="M92 108h16v14H92z" fill="none" stroke="#dfe5f3" strokeWidth="1.6" />
+          <path d="M92 113h16M92 118h16M98 108v14M104 108v14" stroke="#dfe5f3" strokeWidth="1.2" />
+
+          {/* arms */}
+          <path d="M122 146L96 170" stroke="#c42533" strokeWidth="13" strokeLinecap="round" />
+          <path d="M112 150L88 172" stroke="#e63946" strokeWidth="13" strokeLinecap="round" />
+
+          {/* bat, pivoting on the hands */}
+          <g className="ps-bat">
+            <rect x="83" y="168" width="8" height="30" rx="3" fill="#0a1530" />
+            <rect x="77" y="196" width="20" height="104" rx="5" fill="url(#ps-wood)" stroke="#bf9a56" strokeWidth="1.2" />
+            <path d="M87 202v92" stroke="#bf9a56" strokeWidth="1.5" opacity=".6" />
+          </g>
+          <circle cx="88" cy="173" r="8" fill="#fbf2d9" stroke="#cdbb8d" strokeWidth="1.5" />
+        </g>
+      </g>
+
+      <circle className="ps-ball" cx="14" cy="188" r="7" />
+      <path className="ps-ball-seam" d="M8 185c4 2.4 8 2.4 12 0M8 191c4-2.4 8-2.4 12 0" />
+    </svg>
+  )
+}
 
 function PlayerStats() {
   const [search, setSearch] = useState('')
-  const [team, setTeam] = useState('All teams')
-  const [season, setSeason] = useState('All seasons')
-  const [role, setRole] = useState('All roles')
+  const [team, setTeam] = useState(ALL_TEAMS)
+  const [season, setSeason] = useState(ALL_SEASONS)
+  const [role, setRole] = useState(ALL_ROLES)
   const [category, setCategory] = useState('batting')
+  const [sortKeys, setSortKeys] = useState({ batting: 'runs', bowling: 'wickets' })
+  const tabRefs = useRef({})
 
-  const teams = [...new Set(samplePlayers.map((player) => player.team))]
-  const seasons = [...new Set(samplePlayers.map((player) => player.season))]
-  const roles = [...new Set(samplePlayers.map((player) => player.role))]
+  const teams = useMemo(() => [...new Set(samplePlayers.map((p) => p.team))].sort(), [])
+  const seasons = useMemo(() => [...new Set(samplePlayers.map((p) => p.season))].sort().reverse(), [])
+  const roles = useMemo(() => [...new Set(samplePlayers.map((p) => p.role))].sort(), [])
+
+  const filtersActive = Boolean(search.trim()) || team !== ALL_TEAMS || season !== ALL_SEASONS || role !== ALL_ROLES
 
   const filteredPlayers = useMemo(() => {
     const query = search.trim().toLowerCase()
-
-    return samplePlayers.filter((player) => {
+    return samplePlayers.filter((p) => {
       const matchesSearch =
         !query ||
-        player.name.toLowerCase().includes(query) ||
-        player.fullName.toLowerCase().includes(query) ||
-        player.team.toLowerCase().includes(query)
-
+        p.name.toLowerCase().includes(query) ||
+        p.fullName.toLowerCase().includes(query) ||
+        p.team.toLowerCase().includes(query)
       return (
         matchesSearch &&
-        (team === 'All teams' || player.team === team) &&
-        (season === 'All seasons' || player.season === season) &&
-        (role === 'All roles' || player.role === role)
+        (team === ALL_TEAMS || p.team === team) &&
+        (season === ALL_SEASONS || p.season === season) &&
+        (role === ALL_ROLES || p.role === role)
       )
     })
   }, [search, team, season, role])
 
-  const totals = useMemo(() => {
-    const runs = filteredPlayers.reduce((sum, player) => sum + player.batting.runs, 0)
-    const wickets = filteredPlayers.reduce((sum, player) => sum + player.bowling.wickets, 0)
-    const highestAverage = filteredPlayers.length
-      ? Math.max(...filteredPlayers.map((player) => player.batting.average))
-      : 0
-    const highestStrikeRate = filteredPlayers.length
-      ? Math.max(...filteredPlayers.map((player) => player.batting.strikeRate))
-      : 0
+  const metrics = METRICS[category]
+  const sortMetric = metrics.find((m) => m.key === sortKeys[category]) ?? metrics[0]
 
-    return { runs, wickets, highestAverage, highestStrikeRate }
+  const sortedPlayers = useMemo(() => {
+    const dir = sortMetric.order === 'asc' ? 1 : -1
+    return [...filteredPlayers].sort(
+      (a, b) => dir * (sortMetric.get(a) - sortMetric.get(b)) || a.name.localeCompare(b.name),
+    )
+  }, [filteredPlayers, sortMetric])
+
+  const top = useMemo(() => {
+    const pick = (getter) =>
+      filteredPlayers.reduce((best, p) => (!best || getter(p) > getter(best) ? p : best), null)
+    return {
+      runs: filteredPlayers.reduce((s, p) => s + p.batting.runs, 0),
+      wickets: filteredPlayers.reduce((s, p) => s + p.bowling.wickets, 0),
+      average: pick((p) => p.batting.average),
+      strikeRate: pick((p) => p.batting.strikeRate),
+    }
   }, [filteredPlayers])
 
-  const runLeaders = [...filteredPlayers]
-    .sort((a, b) => b.batting.runs - a.batting.runs)
-    .slice(0, 5)
-
-  const wicketLeaders = [...filteredPlayers]
-    .sort((a, b) => b.bowling.wickets - a.bowling.wickets)
-    .slice(0, 5)
+  const leaders = (getter) => {
+    const rows = [...filteredPlayers].sort((a, b) => getter(b) - getter(a)).slice(0, 5)
+    const max = rows.length ? getter(rows[0]) : 0
+    return rows.map((p) => ({ player: p, value: getter(p), width: max ? Math.max(6, (getter(p) / max) * 100) : 0 }))
+  }
+  const runLeaders = leaders((p) => p.batting.runs)
+  const wicketLeaders = leaders((p) => p.bowling.wickets)
 
   const resetFilters = () => {
     setSearch('')
-    setTeam('All teams')
-    setSeason('All seasons')
-    setRole('All roles')
+    setTeam(ALL_TEAMS)
+    setSeason(ALL_SEASONS)
+    setRole(ALL_ROLES)
   }
 
+  const onTabKeyDown = (event) => {
+    const keys = Object.keys(METRICS)
+    const i = keys.indexOf(category)
+    let next = null
+    if (event.key === 'ArrowRight') next = keys[(i + 1) % keys.length]
+    if (event.key === 'ArrowLeft') next = keys[(i - 1 + keys.length) % keys.length]
+    if (event.key === 'Home') next = keys[0]
+    if (event.key === 'End') next = keys[keys.length - 1]
+    if (next) {
+      event.preventDefault()
+      setCategory(next)
+      tabRefs.current[next]?.focus()
+    }
+  }
+
+  const count = filteredPlayers.length
+
   return (
-    <main className="ps-page">
+    <main className="ps-page" id="top">
+      <a href="#directory" className="ps-skip">Skip to player directory</a>
+
       <header className="ps-header">
         <div className="ps-header-inner">
           <Link to="/" className="ps-brand">
@@ -138,7 +219,7 @@ function PlayerStats() {
 
           <nav className="ps-nav" aria-label="Main navigation">
             <Link to="/">Home</Link>
-            <Link to="/player-stats" className="active">Player stats</Link>
+            <Link to="/player-stats" className="active" aria-current="page">Player stats</Link>
             <Link to="/live-scores">Live scores</Link>
             <Link to="/tournaments">Tournaments</Link>
           </nav>
@@ -148,240 +229,238 @@ function PlayerStats() {
       </header>
 
       <section className="ps-hero">
+        <Batter />
         <div className="ps-container">
-          <div className="ps-breadcrumb">
+          <nav className="ps-breadcrumb" aria-label="Breadcrumb">
             <Link to="/">Home</Link>
-            <span>/</span>
-            <span>Player statistics</span>
-          </div>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">Player statistics</span>
+          </nav>
 
-          <p className="ps-eyebrow"><span /> THE NUMBERS BEHIND THE GAME</p>
-          <h1>Player <span>statistics.</span></h1>
+          <h1>Every run and wicket, on the record.</h1>
           <p className="ps-hero-description">
-            Explore player performances, compare season records and follow
-            the numbers that make every innings count.
+            Search players, compare seasons and see who is leading the club
+            this year.
           </p>
 
-          <div className="ps-hero-meta">
-            <span><i /> Public player records</span>
-            <span>Sample season data · 2025–2026</span>
-          </div>
+          <dl className="ps-hero-facts">
+            <div><dt>Players listed</dt><dd>{samplePlayers.length}</dd></div>
+            <div><dt>Teams</dt><dd>{teams.length}</dd></div>
+            <div><dt>Seasons</dt><dd>{seasons.length}</dd></div>
+          </dl>
         </div>
       </section>
 
       <section className="ps-container ps-content">
         <div className="ps-section-heading">
-          <div>
-            <p className="ps-section-kicker">THE BIG PICTURE</p>
-            <h2>Performance overview</h2>
-          </div>
-          <span className="ps-data-note">Illustrative sample data</span>
+          <h2>Performance overview</h2>
+          <span className="ps-data-note">Sample data for 2025 and 2026</span>
         </div>
 
-        <div className="ps-summary-grid">
+        <div className="ps-summary-grid" aria-live="polite">
           <article className="ps-summary-card">
-            <span className="ps-summary-icon red">R</span>
+            <span className="ps-summary-icon red" aria-hidden="true">R</span>
             <p>Total runs</p>
-            <strong>{formatNumber(totals.runs)}</strong>
-            <small>Across filtered players</small>
+            <strong>{fmtInt(top.runs)}</strong>
+            <small>Across {count} {count === 1 ? 'player' : 'players'}</small>
           </article>
 
           <article className="ps-summary-card">
-            <span className="ps-summary-icon green">W</span>
+            <span className="ps-summary-icon green" aria-hidden="true">W</span>
             <p>Total wickets</p>
-            <strong>{formatNumber(totals.wickets)}</strong>
-            <small>Across filtered players</small>
+            <strong>{fmtInt(top.wickets)}</strong>
+            <small>Across {count} {count === 1 ? 'player' : 'players'}</small>
           </article>
 
           <article className="ps-summary-card">
-            <span className="ps-summary-icon navy">A</span>
-            <p>Highest average</p>
-            <strong>{totals.highestAverage.toFixed(1)}</strong>
-            <small>Batting average</small>
+            <span className="ps-summary-icon navy" aria-hidden="true">A</span>
+            <p>Highest batting average</p>
+            <strong>{top.average ? fmtDec(top.average.batting.average) : '–'}</strong>
+            <small>{top.average ? top.average.fullName : 'No players match'}</small>
           </article>
 
           <article className="ps-summary-card">
-            <span className="ps-summary-icon gold">S</span>
+            <span className="ps-summary-icon gold" aria-hidden="true">S</span>
             <p>Highest strike rate</p>
-            <strong>{totals.highestStrikeRate.toFixed(1)}</strong>
-            <small>Batting strike rate</small>
+            <strong>{top.strikeRate ? fmtDec(top.strikeRate.batting.strikeRate) : '–'}</strong>
+            <small>{top.strikeRate ? top.strikeRate.fullName : 'No players match'}</small>
           </article>
         </div>
 
-        <section className="ps-directory">
+        <section className="ps-directory" id="directory" aria-labelledby="ps-directory-title">
           <div className="ps-section-heading ps-directory-heading">
             <div>
-              <p className="ps-section-kicker">PLAYER DIRECTORY</p>
-              <h2>Find your player</h2>
-              <p className="ps-muted">
-                Search and filter player records to explore individual performances.
-              </p>
+              <h2 id="ps-directory-title">Find a player</h2>
+              <p className="ps-muted">Search by name or team, then filter by season and role.</p>
             </div>
-            <span className="ps-result-count">
-              {filteredPlayers.length} {filteredPlayers.length === 1 ? 'player' : 'players'}
+            <span className="ps-result-count" role="status">
+              {count} {count === 1 ? 'player' : 'players'}
             </span>
           </div>
 
-          <div className="ps-filters">
+          <div className="ps-filters" role="search">
             <label className="ps-search">
-              <span className="ps-search-icon" aria-hidden="true">⌕</span>
+              <span className="ps-search-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <circle cx="9" cy="9" r="6" /><path d="m14 14 4 4" />
+                </svg>
+              </span>
               <input
                 type="search"
-                placeholder="Search player or team..."
+                placeholder="Search player or team"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(e) => setSearch(e.target.value)}
                 aria-label="Search players or teams"
               />
             </label>
 
             <label className="ps-filter">
               <span>Team</span>
-              <select value={team} onChange={(event) => setTeam(event.target.value)}>
-                <option>All teams</option>
-                {teams.map((item) => <option key={item}>{item}</option>)}
+              <select value={team} onChange={(e) => setTeam(e.target.value)}>
+                <option>{ALL_TEAMS}</option>
+                {teams.map((t) => <option key={t}>{t}</option>)}
               </select>
             </label>
 
             <label className="ps-filter">
               <span>Season</span>
-              <select value={season} onChange={(event) => setSeason(event.target.value)}>
-                <option>All seasons</option>
-                {seasons.map((item) => <option key={item}>{item}</option>)}
+              <select value={season} onChange={(e) => setSeason(e.target.value)}>
+                <option>{ALL_SEASONS}</option>
+                {seasons.map((s) => <option key={s}>{s}</option>)}
               </select>
             </label>
 
             <label className="ps-filter">
               <span>Role</span>
-              <select value={role} onChange={(event) => setRole(event.target.value)}>
-                <option>All roles</option>
-                {roles.map((item) => <option key={item}>{item}</option>)}
+              <select value={role} onChange={(e) => setRole(e.target.value)}>
+                <option>{ALL_ROLES}</option>
+                {roles.map((r) => <option key={r}>{r}</option>)}
               </select>
             </label>
 
-            <button type="button" className="ps-reset" onClick={resetFilters}>
+            <button type="button" className="ps-reset" onClick={resetFilters} disabled={!filtersActive}>
               Reset
             </button>
           </div>
 
-          <div className="ps-category-tabs" role="tablist" aria-label="Player statistics category">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={category === 'batting'}
-              className={category === 'batting' ? 'active' : ''}
-              onClick={() => setCategory('batting')}
-            >
-              Batting
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={category === 'bowling'}
-              className={category === 'bowling' ? 'active' : ''}
-              onClick={() => setCategory('bowling')}
-            >
-              Bowling
-            </button>
-          </div>
-
-          {filteredPlayers.length > 0 ? (
-            <div className="ps-player-grid">
-              {filteredPlayers.map((player) => (
-                <article className="ps-player-card" key={player.id}>
-                  <div className="ps-player-top">
-                    <div className="ps-player-avatar">
-                      {player.name.split(' ').map((part) => part[0]).join('').replace('.', '')}
-                    </div>
-                    <div className="ps-player-identity">
-                      <h3>{player.name}</h3>
-                      <p>{player.team}</p>
-                    </div>
-                    <span className="ps-role">{player.role}</span>
-                  </div>
-
-                  {category === 'batting' ? (
-                    <div className="ps-player-metrics">
-                      <div className="ps-primary-metric">
-                        <strong>{formatNumber(player.batting.runs)}</strong>
-                        <span>Runs</span>
-                      </div>
-                      <div><strong>{player.batting.average}</strong><span>Average</span></div>
-                      <div><strong>{player.batting.strikeRate}</strong><span>Strike rate</span></div>
-                      <div><strong>{player.batting.highest}</strong><span>High score</span></div>
-                    </div>
-                  ) : (
-                    <div className="ps-player-metrics">
-                      <div className="ps-primary-metric">
-                        <strong>{player.bowling.wickets}</strong>
-                        <span>Wickets</span>
-                      </div>
-                      <div><strong>{player.bowling.economy}</strong><span>Economy</span></div>
-                      <div><strong>{player.bowling.average}</strong><span>Average</span></div>
-                      <div><strong>{player.bowling.best}</strong><span>Best</span></div>
-                    </div>
-                  )}
-
-                  <div className="ps-player-footer">
-                    <span>{player.batting.matches} matches · {player.season}</span>
-                    <Link to={`/players/${player.id}`}>View profile <span aria-hidden="true">→</span></Link>
-                  </div>
-                </article>
+          <div className="ps-toolbar">
+            <div className="ps-category-tabs" role="tablist" aria-label="Statistics category" onKeyDown={onTabKeyDown}>
+              {Object.keys(METRICS).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  id={`ps-tab-${key}`}
+                  aria-selected={category === key}
+                  aria-controls="ps-panel"
+                  tabIndex={category === key ? 0 : -1}
+                  ref={(el) => { tabRefs.current[key] = el }}
+                  className={category === key ? 'active' : ''}
+                  onClick={() => setCategory(key)}
+                >
+                  {key === 'batting' ? 'Batting' : 'Bowling'}
+                </button>
               ))}
             </div>
-          ) : (
-            <div className="ps-empty">
-              <strong>No players found</strong>
-              <p>Try changing your search or filters.</p>
-              <button type="button" onClick={resetFilters}>Clear filters</button>
-            </div>
-          )}
+
+            <label className="ps-sort">
+              <span>Sort by</span>
+              <select
+                value={sortMetric.key}
+                onChange={(e) => setSortKeys((prev) => ({ ...prev, [category]: e.target.value }))}
+              >
+                {metrics.map((m) => <option key={m.key} value={m.key}>{m.sortLabel}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <div id="ps-panel" role="tabpanel" aria-labelledby={`ps-tab-${category}`}>
+            {count > 0 ? (
+              <div className="ps-player-grid">
+                {sortedPlayers.map((player, index) => (
+                  <article className="ps-player-card" key={player.id}>
+                    <div className="ps-player-top">
+                      <div className={`ps-player-avatar ${ROLE_CLASS[player.role] ?? ''}`} aria-hidden="true">
+                        {initials(player.name)}
+                      </div>
+                      <div className="ps-player-identity">
+                        <h3 title={player.fullName}>{player.name}</h3>
+                        <p>{player.team}</p>
+                      </div>
+                      <span className={`ps-role ${ROLE_CLASS[player.role] ?? ''}`}>{player.role}</span>
+                    </div>
+
+                    <dl className="ps-player-metrics">
+                      {metrics.map((m, i) => (
+                        <div
+                          key={m.key}
+                          className={[i === 0 ? 'ps-primary-metric' : '', m.key === sortMetric.key ? 'is-sorted' : ''].join(' ')}
+                        >
+                          <dd>{m.show(m.get(player), player)}</dd>
+                          <dt>{m.label}</dt>
+                        </div>
+                      ))}
+                    </dl>
+
+                    <div className="ps-player-footer">
+                      <span>
+                        {player.batting.matches} matches, {player.season} season
+                        {category === 'batting' && (player.batting.fifties || player.batting.hundreds)
+                          ? `, ${player.batting.hundreds} hundreds, ${player.batting.fifties} fifties`
+                          : ''}
+                      </span>
+                      <Link to={`/players/${player.id}`} aria-label={`View profile of ${player.fullName}`}>
+                        View profile
+                      </Link>
+                    </div>
+                    <span className="ps-card-rank" aria-label={`Rank ${index + 1} by ${sortMetric.sortLabel.toLowerCase()}`}>
+                      #{index + 1}
+                    </span>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="ps-empty">
+                <strong>No players match these filters</strong>
+                <p>Try a different name, or clear the filters to see everyone.</p>
+                <button type="button" onClick={resetFilters}>Clear filters</button>
+              </div>
+            )}
+          </div>
         </section>
 
-        <section className="ps-leaderboards">
+        <section className="ps-leaderboards" aria-labelledby="ps-leaders-title">
           <div className="ps-section-heading">
-            <div>
-              <p className="ps-section-kicker">SEASON STANDOUTS</p>
-              <h2>Leaderboards</h2>
-            </div>
-            <span className="ps-data-note">Based on current filters</span>
+            <h2 id="ps-leaders-title">Leaderboards</h2>
+            <span className="ps-data-note">Follows your current filters</span>
           </div>
 
           <div className="ps-leader-grid">
-            <article className="ps-leader-card">
-              <div className="ps-leader-heading">
-                <span className="ps-leader-icon red">R</span>
-                <div><h3>Most runs</h3><p>Leading run scorers</p></div>
-              </div>
-              {runLeaders.map((player, index) => (
-                <div className="ps-leader-row" key={player.id}>
-                  <span className="ps-rank">{String(index + 1).padStart(2, '0')}</span>
-                  <div className="ps-leader-person">
-                    <strong>{player.name}</strong>
-                    <small>{player.team}</small>
-                  </div>
-                  <strong className="ps-leader-value">{formatNumber(player.batting.runs)}</strong>
+            {[
+              { title: 'Most runs', sub: 'Leading run scorers', icon: 'red', letter: 'R', rows: runLeaders, show: fmtInt },
+              { title: 'Most wickets', sub: 'Leading wicket takers', icon: 'green', letter: 'W', rows: wicketLeaders, show: String },
+            ].map((board) => (
+              <article className="ps-leader-card" key={board.title}>
+                <div className="ps-leader-heading">
+                  <span className={`ps-leader-icon ${board.icon}`} aria-hidden="true">{board.letter}</span>
+                  <div><h3>{board.title}</h3><p>{board.sub}</p></div>
                 </div>
-              ))}
-              {runLeaders.length === 0 && <p className="ps-leader-empty">No records to display.</p>}
-            </article>
-
-            <article className="ps-leader-card">
-              <div className="ps-leader-heading">
-                <span className="ps-leader-icon green">W</span>
-                <div><h3>Most wickets</h3><p>Leading wicket takers</p></div>
-              </div>
-              {wicketLeaders.map((player, index) => (
-                <div className="ps-leader-row" key={player.id}>
-                  <span className="ps-rank">{String(index + 1).padStart(2, '0')}</span>
-                  <div className="ps-leader-person">
-                    <strong>{player.name}</strong>
-                    <small>{player.team}</small>
-                  </div>
-                  <strong className="ps-leader-value">{player.bowling.wickets}</strong>
-                </div>
-              ))}
-              {wicketLeaders.length === 0 && <p className="ps-leader-empty">No records to display.</p>}
-            </article>
+                <ol className="ps-leader-list">
+                  {board.rows.map(({ player, value, width }, index) => (
+                    <li className={`ps-leader-row ${index === 0 ? 'first' : ''}`} key={player.id}>
+                      <span className="ps-rank">{index + 1}</span>
+                      <div className="ps-leader-person">
+                        <strong>{player.name}</strong>
+                        <small>{player.team}</small>
+                        <span className={`ps-bar ${board.icon}`} aria-hidden="true"><i style={{ width: `${width}%` }} /></span>
+                      </div>
+                      <strong className="ps-leader-value">{board.show(value)}</strong>
+                    </li>
+                  ))}
+                </ol>
+                {board.rows.length === 0 && <p className="ps-leader-empty">No records match the current filters.</p>}
+              </article>
+            ))}
           </div>
         </section>
       </section>
