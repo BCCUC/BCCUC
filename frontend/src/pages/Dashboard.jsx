@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import './Dashboard.css'
+import { useAuth } from '../context/useAuth'
 
 const competitions = [
   {
@@ -84,6 +85,8 @@ const activities = [
 function Dashboard() {
   const [selectedCompetition, setSelectedCompetition] = useState('ucpl')
 
+  const { member } = useAuth()
+
   const activeCompetition = competitions.find(
     (competition) => competition.id === selectedCompetition
   )
@@ -119,10 +122,10 @@ function Dashboard() {
               <div className="dashboard-member-avatar">M</div>
               <div>
                 <small>MEMBER ACCOUNT</small>
-                <strong>BCCUC Member</strong>
-                <span className="dashboard-approved">
-                  <i /> Approved member preview
-                </span>
+                <strong>{member?.fullName || 'BCCUC Member'}</strong>
+<span className="dashboard-approved">
+  <i /> Approved member
+</span>
               </div>
             </div>
           </section>
