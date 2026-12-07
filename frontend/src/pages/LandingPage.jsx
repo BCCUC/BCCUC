@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import './LandingPage.css'
 
@@ -92,7 +93,7 @@ function LandingPage() {
         <a href="#home" className="lp-brand"><span className="lp-brand-mark" aria-hidden="true" />BCCUC</a>
         <nav className="lp-links" aria-label="Main">
           <a href="#home">Home</a>
-          <a href="#statistics">Player stats</a>
+          <Link to="/player-stats">Player stats</Link>
           <a href="#live">Live scores</a>
           <a href="#tournaments">Tournaments</a>
         </nav>
