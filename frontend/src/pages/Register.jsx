@@ -2,23 +2,41 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { apiRequest } from '../services/api'
 import './Register.css'
 
 function Register() {
   const [name, setName] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
-    if (!name.trim()) {
-      setError('Please enter your name.')
+    const fullName = name.trim()
+
+    if (fullName.length < 2 || fullName.length > 150) {
+      setError('Please enter a name between 2 and 150 characters.')
       return
     }
 
-    setSubmitted(true)
     setError('')
+    setIsSubmitting(true)
+
+    try {
+      await apiRequest('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ fullName }),
+      })
+
+      setName(fullName)
+      setSubmitted(true)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -106,6 +124,8 @@ function Register() {
                         setError('')
                       }}
                       autoComplete="name"
+                      minLength={2}
+                      maxLength={150}
                       required
                     />
                   </div>
@@ -116,9 +136,13 @@ function Register() {
                     </p>
                   )}
 
-                  <button className="auth-submit" type="submit">
-                    Submit Request
-                    <span>→</span>
+                  <button
+                    className="auth-submit"
+                    type="submit"
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? 'Submitting...' : 'Submit Request'}
+                    {!isSubmitting && <span>→</span>}
                   </button>
 
                   <p className="auth-switch">
@@ -130,11 +154,13 @@ function Register() {
               <div className="auth-success">
                 <div className="auth-success-icon">✓</div>
                 <span className="auth-form-kicker">REQUEST RECEIVED</span>
-                <h2>Thank you, {name.trim()}!</h2>
+                <h2>Thank you, {name}!</h2>
+
                 <p>
-                  Your membership request is ready for administrator
-                  review. Once approved, the administrator will provide
-                  you with a password to sign in.
+                  Your membership request has been successfully submitted
+                  to BCCUC. An administrator will review your application.
+                  Once approved, you will receive your login name and
+                  password.
                 </p>
 
                 <div className="auth-pending-card">
@@ -143,13 +169,8 @@ function Register() {
                     <i />
                     Pending Approval
                   </strong>
-                  <small>{name.trim()}</small>
+                  <small>{name}</small>
                 </div>
-
-                <p className="auth-demo-note">
-                  This is a frontend preview. Your request has not yet
-                  been sent to the BCCUC server.
-                </p>
 
                 <Link to="/login" className="auth-submit auth-submit-link">
                   Go to Login

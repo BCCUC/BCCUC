@@ -231,14 +231,15 @@ function ScoreEntry() {
   }
 
   function saveDelivery({
-    label,
-    batterRuns = 0,
-    extraRuns = 0,
-    legal = true,
-    wicket = false,
-    bowlerRuns = batterRuns + extraRuns,
-    rotateOnOdd = true,
-  }) {
+  id: deliveryId,
+  label,
+  batterRuns = 0,
+  extraRuns = 0,
+  legal = true,
+  wicket = false,
+  bowlerRuns = batterRuns + extraRuns,
+  rotateOnOdd = true,
+}) {
     if (!innings || inningsComplete || match.status !== 'live') {
       setNotice('This innings is complete.')
       return
@@ -295,7 +296,7 @@ function ScoreEntry() {
 
     next.deliveries = [
       {
-        id: `${Date.now()}-${Math.random()}`,
+        id: deliveryId,
         over: ballLabel,
         overIndex: Math.floor(innings.legalBalls / 6),
         label,
@@ -311,24 +312,30 @@ function ScoreEntry() {
 
   function recordRuns(runs) {
     saveDelivery({
-      label: runs === 0 ? 'Dot ball' : `${runs} run${runs === 1 ? '' : 's'}`,
-      batterRuns: runs,
-    })
+  id: crypto.randomUUID(),
+  label: runs === 0 ? 'Dot ball' : `${runs} run${runs === 1 ? '' : 's'}`,
+  batterRuns: runs,
+})
   }
 
   function recordExtra(type) {
-    const extras = {
-      Wide: { extraRuns: 1, legal: false, bowlerRuns: 1, rotateOnOdd: false },
-      'No ball': { extraRuns: 1, legal: false, bowlerRuns: 1, rotateOnOdd: false },
-      Bye: { extraRuns: 1, legal: true, bowlerRuns: 0 },
-      'Leg bye': { extraRuns: 1, legal: true, bowlerRuns: 0 },
-    }
-
-    saveDelivery({ label: type, ...extras[type] })
+  const extras = {
+    Wide: { extraRuns: 1, legal: false, bowlerRuns: 1, rotateOnOdd: false },
+    'No ball': { extraRuns: 1, legal: false, bowlerRuns: 1, rotateOnOdd: false },
+    Bye: { extraRuns: 1, legal: true, bowlerRuns: 0 },
+    'Leg bye': { extraRuns: 1, legal: true, bowlerRuns: 0 },
   }
+
+  saveDelivery({
+    id: crypto.randomUUID(),
+    label: type,
+    ...extras[type],
+  })
+}
 
   function recordWicket() {
     saveDelivery({
+      id: crypto.randomUUID(),
       label: 'Wicket',
       legal: true,
       wicket: true,
