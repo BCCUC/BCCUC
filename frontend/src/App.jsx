@@ -8,6 +8,7 @@ import Tournaments from './pages/Tournaments'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
+import ScoreEntry from './pages/ScoreEntry'
 
 function App() {
   return (
@@ -21,6 +22,7 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/dashboard/live-scoring" element={<ScoreEntry />} />
       </Routes>
     </BrowserRouter>
   )
