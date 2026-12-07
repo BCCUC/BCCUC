@@ -1,3 +1,4 @@
+
 /* BCCUC: floodlit-night hero, chalk-white body, ball red, outfield green */
 
 .lp {
@@ -789,7 +790,7 @@
   }
 }
 
-/* Responsive */
+/* Original Responsive Rules */
 
 @media (max-width: 900px) {
   .lp-hero {
@@ -865,5 +866,366 @@
 
   .lp-ball-fly {
     offset-distance: 100%;
+  }
+}
+
+/* Additional Responsive Safeguards */
+
+.lp,
+.lp * {
+  min-width: 0;
+}
+
+.lp img,
+.lp svg,
+.lp video,
+.lp canvas {
+  max-width: 100%;
+}
+
+@media (min-width: 1441px) {
+  .lp-hero,
+  .lp-section,
+  .lp-live,
+  .lp-join,
+  .lp-numbers {
+    padding-left: max(6%, calc((100% - 1440px) / 2));
+    padding-right: max(6%, calc((100% - 1440px) / 2));
+  }
+}
+
+@media (max-width: 900px) {
+  .lp-hero {
+    gap: 48px;
+  }
+
+  .lp-hero-copy,
+  .lp-hero-art,
+  .lp-live-copy,
+  .lp-board,
+  .lp-side,
+  .lp-detail,
+  .lp-fixtures,
+  .lp-standings,
+  .lp-join > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .lp-live-inner {
+    gap: 40px;
+  }
+
+  .lp-stats-panel {
+    gap: 16px;
+  }
+
+  .lp-tour {
+    gap: 16px;
+  }
+
+  .lp-join-cta {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .lp-hero h1 {
+    font-size: clamp(44px, 9vw, 72px);
+    letter-spacing: -2.5px;
+    overflow-wrap: anywhere;
+  }
+
+  .lp-lead {
+    font-size: 17px;
+  }
+
+  .lp-numbers {
+    gap: 24px 16px;
+  }
+
+  .lp-stat strong {
+    font-size: clamp(30px, 6vw, 46px);
+  }
+
+  .lp-head {
+    align-items: flex-start;
+    gap: 18px;
+  }
+
+  .lp-head h2,
+  .lp-live h2 {
+    letter-spacing: -1.5px;
+  }
+
+  .lp-detail {
+    padding: 28px;
+  }
+
+  .lp-big strong {
+    font-size: clamp(58px, 12vw, 100px);
+    letter-spacing: -3px;
+  }
+
+  .lp-board-score {
+    gap: 16px;
+  }
+
+  .lp-board-score strong {
+    font-size: clamp(54px, 10vw, 72px);
+  }
+
+  .lp-board-score em {
+    font-size: clamp(24px, 5vw, 34px);
+  }
+
+  .lp-balls {
+    flex-wrap: wrap;
+  }
+
+  .lp-fixtures,
+  .lp-standings {
+    padding: 24px;
+  }
+
+  .lp-standings {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lp-standings table {
+    min-width: 360px;
+  }
+}
+
+@media (max-width: 480px) {
+  .lp-hero {
+    padding: 56px 5% 60px;
+    gap: 42px;
+  }
+
+  .lp-hero h1 {
+    font-size: clamp(40px, 11vw, 54px);
+    letter-spacing: -2px;
+  }
+
+  .lp-kicker {
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+
+  .lp-lead {
+    margin-top: 20px;
+    font-size: 16px;
+  }
+
+  .lp-actions {
+    gap: 10px;
+    margin-top: 26px;
+  }
+
+  .lp-btn {
+    padding: 13px 20px;
+    font-size: 14px;
+  }
+
+  .lp-actions .lp-btn {
+    flex: 1 1 145px;
+  }
+
+  .lp-hero-art {
+    width: min(300px, 88%);
+  }
+
+  .lp-chip {
+    gap: 7px;
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+
+  .lp-chip b {
+    width: 24px;
+    height: 24px;
+  }
+
+  .lp-numbers {
+    padding: 28px 5%;
+    gap: 20px 12px;
+  }
+
+  .lp-stat strong {
+    font-size: clamp(28px, 8vw, 38px);
+    letter-spacing: -1px;
+  }
+
+  .lp-stat span {
+    font-size: 12px;
+  }
+
+  .lp-section,
+  .lp-live,
+  .lp-join {
+    padding: 58px 5%;
+  }
+
+  .lp-head {
+    margin-bottom: 30px;
+  }
+
+  .lp-head h2,
+  .lp-live h2 {
+    font-size: clamp(30px, 8vw, 40px);
+    letter-spacing: -1.2px;
+  }
+
+  .lp-head p {
+    font-size: 14px;
+  }
+
+  .lp-side,
+  .lp-detail {
+    padding: 18px;
+    border-radius: 16px;
+  }
+
+  .lp-players button {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .lp-avatar {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+  }
+
+  .lp-big {
+    margin-bottom: 24px;
+  }
+
+  .lp-big strong {
+    font-size: clamp(52px, 15vw, 72px);
+    letter-spacing: -2px;
+  }
+
+  .lp-bar > div {
+    gap: 12px;
+    font-size: 13px;
+  }
+
+  .lp-live-inner {
+    gap: 30px;
+  }
+
+  .lp-board {
+    padding: 18px;
+    border-radius: 18px;
+  }
+
+  .lp-board-score {
+    align-items: center;
+    gap: 10px;
+    margin: 18px 0;
+    padding-bottom: 18px;
+  }
+
+  .lp-board-score strong {
+    font-size: clamp(44px, 13vw, 60px);
+    letter-spacing: -2px;
+  }
+
+  .lp-board-score em {
+    font-size: 23px;
+  }
+
+  .lp-board-over b {
+    font-size: 24px;
+  }
+
+  .lp-over {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .lp-balls {
+    gap: 7px;
+  }
+
+  .lp-ball {
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+  }
+
+  .lp-fixtures,
+  .lp-standings {
+    padding: 18px;
+    border-radius: 16px;
+  }
+
+  .lp-tour h3 {
+    font-size: 21px;
+  }
+
+  .lp-fixture {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .lp-join h2 {
+    font-size: clamp(34px, 9vw, 48px);
+    letter-spacing: -1.5px;
+  }
+
+  .lp-join p {
+    font-size: 15px;
+  }
+
+  .lp-join li {
+    gap: 12px;
+    padding: 13px 14px;
+    font-size: 15px;
+  }
+
+  .lp-join li b {
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+  }
+
+  .lp-join-cta {
+    gap: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .lp-hero h1 {
+    font-size: 39px;
+    letter-spacing: -1.8px;
+  }
+
+  .lp-actions .lp-btn {
+    flex-basis: 100%;
+  }
+
+  .lp-board-head {
+    gap: 10px;
+    font-size: 11px;
+  }
+
+  .lp-board-score strong {
+    font-size: 42px;
+  }
+
+  .lp-ball {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+    font-size: 12px;
+  }
+
+  .lp-standings table {
+    min-width: 330px;
   }
 }
