@@ -1,0 +1,153 @@
+.bcc-navbar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 76px;
+  padding: 14px 6%;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bccuc-night);
+  color: #fff;
+}
+
+.bcc-brand {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font-family: var(--bccuc-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  text-decoration: none;
+}
+
+.bcc-brand-mark {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 50%;
+  background: var(--bccuc-red);
+}
+
+.bcc-brand-mark::before,
+.bcc-brand-mark::after {
+  position: absolute;
+  right: 3px;
+  left: 3px;
+  border-top: 2px dotted rgba(255, 255, 255, 0.85);
+  content: '';
+}
+
+.bcc-brand-mark::before {
+  top: 7px;
+}
+
+.bcc-brand-mark::after {
+  bottom: 7px;
+}
+
+.bcc-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  color: #c3cde6;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.bcc-nav-links a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.bcc-nav-links a:hover,
+.bcc-nav-links a.is-active {
+  color: #fff;
+}
+
+.bcc-nav-links a.is-active {
+  text-decoration: underline;
+  text-decoration-color: var(--bccuc-red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 8px;
+}
+
+.bcc-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 15px 26px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font-family: var(--bccuc-font-body);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.bcc-button:hover {
+  transform: translateY(-2px);
+}
+
+.bcc-button--red {
+  background: var(--bccuc-red);
+  color: #fff;
+}
+
+.bcc-button--red:hover {
+  background: var(--bccuc-red-dark);
+}
+
+.bcc-button--small {
+  padding: 10px 20px;
+  font-size: 14px;
+}
+
+@media (max-width: 900px) {
+  .bcc-navbar {
+    flex-wrap: wrap;
+  }
+
+  .bcc-nav-links {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    gap: 24px;
+  }
+}
+
+@media (max-width: 650px) {
+  .bcc-navbar {
+    gap: 14px;
+    padding: 15px 5%;
+  }
+
+  .bcc-nav-links {
+    justify-content: flex-start;
+    overflow-x: auto;
+    gap: 22px;
+    padding: 7px 0;
+    white-space: nowrap;
+  }
+
+  .bcc-nav-links a {
+    flex: 0 0 auto;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 420px) {
+  .bcc-button--small {
+    padding: 9px 13px;
+    font-size: 11px;
+  }
+}

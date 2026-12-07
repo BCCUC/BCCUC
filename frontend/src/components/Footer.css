@@ -1,0 +1,32 @@
+.bcc-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 34px 6%;
+  background: var(--bccuc-night);
+  color: #9fb0d4;
+  font-size: 13px;
+}
+
+.bcc-footer .bcc-brand {
+  color: #fff;
+}
+
+.bcc-footer p {
+  margin: 0;
+  color: #c3cde6;
+}
+
+.bcc-footer > span {
+  font-size: 11px;
+}
+
+@media (max-width: 650px) {
+  .bcc-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 30px 5%;
+  }
+}
