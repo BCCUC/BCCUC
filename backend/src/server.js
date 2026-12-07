@@ -6,6 +6,7 @@ const http = require("http");
 const { Server } = require("socket.io");
 
 const authRoutes = require("./routes/authRoutes");
+const scoringRoutes = require("./routes/scoringRoutes");
 
 const app = express();
 const server = http.createServer(app);
@@ -57,6 +58,9 @@ app.get("/api/health", (req, res) => {
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
+
+// Cricket scoring routes
+app.use("/api/scores", scoringRoutes);
 
 // 404 handler
 app.use((req, res) => {
