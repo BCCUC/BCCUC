@@ -1,0 +1,1660 @@
+const { pool } = require("../config/db");
+
+/*
+|--------------------------------------------------------------------------
+| Scoring constants
+|--------------------------------------------------------------------------
+*/
+
+const DISMISSAL_TYPES = new Set([
+  "bowled",
+  "caught",
+  "lbw",
+  "run_out",
+  "stumped",
+  "hit_wicket",
+  "retired_out",
+  "obstructing_field",
+  "hit_ball_twice",
+  "timed_out",
+]);
+
+/*
+|--------------------------------------------------------------------------
+| Validation helpers
+|--------------------------------------------------------------------------
+*/
+
+const isValidId = (value) => {
+  return (
+    (typeof value === "number" && Number.isInteger(value) && value > 0) ||
+    (typeof value === "string" && value.trim().length > 0)
+  );
+};
+
+const validateId = (value, fieldName) => {
+  if (!isValidId(value)) {
+    throw new Error(`${fieldName} is required and must be a valid ID.`);
+  }
+};
+
+const validateNonNegativeInteger = (value, fieldName) => {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${fieldName} must be a non-negative integer.`);
+  }
+};
+
+/*
+|--------------------------------------------------------------------------
+| Delivery validation
+|--------------------------------------------------------------------------
+|
+| This function validates and normalizes a delivery before database writes.
+| It does not modify the database.
+|
+*/
+
+const validateDeliveryInput = (input) => {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("Delivery information must be provided.");
+  }
+
+  const {
+    strikerId,
+    nonStrikerId,
+    bowlerId,
+    batterRuns = 0,
+    byes = 0,
+    legByes = 0,
+    wides = 0,
+    noBalls = 0,
+    penaltyRuns = 0,
+    isLegalDelivery,
+    dismissalType = null,
+    dismissedPlayerId = null,
+    fielderId = null,
+    runsCompleted = 0,
+    battersCrossed = false,
+    incomingBatterId = null,
+  } = input;
+
+  // Validate participating players.
+
+  validateId(strikerId, "Striker");
+  validateId(nonStrikerId, "Non-striker");
+  validateId(bowlerId, "Bowler");
+
+  if (String(strikerId) === String(nonStrikerId)) {
+    throw new Error("Striker and non-striker must be different players.");
+  }
+
+  if (
+    String(bowlerId) === String(strikerId) ||
+    String(bowlerId) === String(nonStrikerId)
+  ) {
+    throw new Error("The bowler cannot be one of the batting players.");
+  }
+
+  // Validate runs and extras.
+
+  const runValues = {
+    batterRuns,
+    byes,
+    legByes,
+    wides,
+    noBalls,
+    penaltyRuns,
+  };
+
+  for (const [field, value] of Object.entries(runValues)) {
+    validateNonNegativeInteger(value, field);
+  }
+
+  // A wide cannot be combined with batter runs, byes, leg-byes or a no-ball.
+
+  if (wides > 0) {
+    if (
+      batterRuns > 0 ||
+      byes > 0 ||
+      legByes > 0 ||
+      noBalls > 0
+    ) {
+      throw new Error(
+        "A wide cannot be combined with batter runs, byes, leg-byes or a no-ball."
+      );
+    }
+  }
+
+  // Byes and leg-byes cannot occur together.
+
+  if (byes > 0 && legByes > 0) {
+    throw new Error("Byes and leg-byes cannot be recorded together.");
+  }
+
+  // Determine whether this delivery advances the legal-ball count.
+
+  const expectedLegalDelivery = wides === 0 && noBalls === 0;
+
+  if (
+    isLegalDelivery !== undefined &&
+    isLegalDelivery !== expectedLegalDelivery
+  ) {
+    throw new Error(
+      "Legal-ball status does not match the recorded extras."
+    );
+  }
+
+  // Validate dismissal information.
+
+  if (dismissalType !== null && !DISMISSAL_TYPES.has(dismissalType)) {
+    throw new Error("Invalid dismissal type.");
+  }
+
+  if (dismissalType === null && dismissedPlayerId !== null) {
+    throw new Error(
+      "A dismissed player cannot be provided without a dismissal type."
+    );
+  }
+
+  if (dismissalType !== null && dismissedPlayerId === null) {
+    throw new Error(
+      "A dismissed player is required when recording a dismissal."
+    );
+  }
+
+  if (dismissedPlayerId !== null) {
+    validateId(dismissedPlayerId, "Dismissed player");
+
+    if (
+      String(dismissedPlayerId) !== String(strikerId) &&
+      String(dismissedPlayerId) !== String(nonStrikerId)
+    ) {
+      throw new Error(
+        "The dismissed player must be the striker or non-striker."
+      );
+    }
+  }
+
+  if (fielderId !== null) {
+    validateId(fielderId, "Fielder");
+  }
+
+  // A fielder is only relevant to dismissals where a fielder may be involved.
+
+  if (
+    fielderId !== null &&
+    !["caught", "run_out", "stumped"].includes(dismissalType)
+  ) {
+    throw new Error(
+      "A fielder can only be specified for caught, run out or stumped dismissals."
+    );
+  }
+
+    validateNonNegativeInteger(runsCompleted, "runsCompleted");
+
+  if (typeof battersCrossed !== "boolean") {
+    throw new Error("battersCrossed must be true or false.");
+  }
+
+  if (dismissalType !== "run_out" && battersCrossed) {
+    throw new Error(
+      "battersCrossed can only be specified for a run-out dismissal."
+    );
+  }
+
+  if (dismissalType === "run_out" && !battersCrossed && runsCompleted > 0) {
+    // The scorer must explicitly confirm whether the batters crossed.
+    throw new Error(
+      "Please confirm whether the batters crossed before the run-out."
+    );
+  }
+
+  if (incomingBatterId !== null) {
+    validateId(incomingBatterId, "Incoming batter");
+  }
+
+  // Calculate the values used by the scoring service.
+
+  const totalRuns =
+    batterRuns +
+    byes +
+    legByes +
+    wides +
+    noBalls +
+    penaltyRuns;
+
+  const bowlerRunsConceded =
+    batterRuns +
+    wides +
+    noBalls;
+
+  const ballsFaced = wides === 0 ? 1 : 0;
+
+  return {
+    strikerId,
+    nonStrikerId,
+    bowlerId,
+
+    batterRuns,
+    byes,
+    legByes,
+    wides,
+    noBalls,
+    penaltyRuns,
+
+    totalRuns,
+    bowlerRunsConceded,
+
+    isLegalDelivery: expectedLegalDelivery,
+    ballsFaced,
+
+    dismissalType,
+    dismissedPlayerId,
+    fielderId,
+
+    runsCompleted,
+    battersCrossed,
+    incomingBatterId,
+  };
+};
+
+/*
+|--------------------------------------------------------------------------
+| Database transaction helper
+|--------------------------------------------------------------------------
+|
+| All scoring mutations must use this helper.
+| A transaction is committed only when every operation succeeds.
+|
+*/
+
+const withTransaction = async (callback) => {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const result = await callback(client);
+
+    await client.query("COMMIT");
+
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error(
+        "Scoring transaction rollback failed:",
+        rollbackError.message
+      );
+    }
+
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+const startInnings = async ({
+  matchId,
+  inningsType = "regular",
+  inningsNumber,
+  superOverNumber = null,
+  battingTeamId,
+  bowlingTeamId,
+  strikerId,
+  nonStrikerId,
+  bowlerId,
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(matchId, "Match ID");
+  validateId(battingTeamId, "Batting team");
+  validateId(bowlingTeamId, "Bowling team");
+  validateId(strikerId, "Striker");
+  validateId(nonStrikerId, "Non-striker");
+  validateId(bowlerId, "Bowler");
+
+  if (actorMemberId !== null) {
+    validateId(actorMemberId, "Actor member");
+  }
+
+  if (String(battingTeamId) === String(bowlingTeamId)) {
+    throw new Error("Batting and bowling teams must be different.");
+  }
+
+  if (
+    String(strikerId) === String(nonStrikerId) ||
+    String(strikerId) === String(bowlerId) ||
+    String(nonStrikerId) === String(bowlerId)
+  ) {
+    throw new Error(
+      "The striker, non-striker and bowler must be three different players."
+    );
+  }
+
+  if (!["regular", "super_over"].includes(inningsType)) {
+    throw new Error("Invalid innings type.");
+  }
+
+  if (![1, 2].includes(inningsNumber)) {
+    throw new Error("Innings number must be 1 or 2.");
+  }
+
+  if (inningsType === "regular" && superOverNumber !== null) {
+    throw new Error(
+      "A regular innings cannot have a Super Over number."
+    );
+  }
+
+  if (inningsType === "super_over") {
+    if (
+      !Number.isInteger(superOverNumber) ||
+      superOverNumber < 1
+    ) {
+      throw new Error(
+        "A valid Super Over number is required."
+      );
+    }
+  }
+
+  return withTransaction(async (client) => {
+    // Lock the match so two scorers cannot start innings simultaneously.
+    const matchResult = await client.query(
+      `
+        SELECT
+          m.id,
+          m.status,
+          m.batting_first_team_id,
+          t.overs_per_innings
+        FROM matches m
+        JOIN tournaments t ON t.id = m.tournament_id
+        WHERE m.id = $1
+        FOR UPDATE OF m
+      `,
+      [matchId]
+    );
+
+    if (matchResult.rowCount === 0) {
+      throw new Error("Match not found.");
+    }
+
+    const match = matchResult.rows[0];
+
+    if (!["scheduled", "in_progress"].includes(match.status)) {
+      throw new Error(
+        "Innings cannot be started because the match is not active."
+      );
+    }
+
+    // Confirm that both teams are registered for this match.
+    const teamsResult = await client.query(
+      `
+        SELECT team_id
+        FROM match_teams
+        WHERE match_id = $1
+          AND team_id = ANY($2::uuid[])
+      `,
+      [matchId, [battingTeamId, bowlingTeamId]]
+    );
+
+    if (teamsResult.rowCount !== 2) {
+      throw new Error(
+        "Both batting and bowling teams must belong to this match."
+      );
+    }
+
+    // Prevent duplicate innings creation.
+    const existingResult = await client.query(
+      `
+        SELECT id
+        FROM innings
+        WHERE match_id = $1
+          AND innings_type = $2
+          AND innings_number = $3
+          AND super_over_number IS NOT DISTINCT FROM $4
+        LIMIT 1
+      `,
+      [matchId, inningsType, inningsNumber, superOverNumber]
+    );
+
+    if (existingResult.rowCount > 0) {
+      throw new Error("This innings has already been started.");
+    }
+
+    // Verify that the opening batters and bowler are in the match squads.
+    const playersResult = await client.query(
+      `
+        SELECT team_id, player_id
+        FROM match_players
+        WHERE match_id = $1
+          AND player_id = ANY($2::uuid[])
+      `,
+      [matchId, [strikerId, nonStrikerId, bowlerId]]
+    );
+
+    const playerTeams = new Map(
+      playersResult.rows.map((row) => [
+        String(row.player_id),
+        String(row.team_id),
+      ])
+    );
+
+    if (
+      playerTeams.get(String(strikerId)) !== String(battingTeamId) ||
+      playerTeams.get(String(nonStrikerId)) !== String(battingTeamId)
+    ) {
+      throw new Error(
+        "Both opening batters must belong to the batting team."
+      );
+    }
+
+    if (
+      playerTeams.get(String(bowlerId)) !== String(bowlingTeamId)
+    ) {
+      throw new Error(
+        "The opening bowler must belong to the bowling team."
+      );
+    }
+
+    const oversLimit =
+      inningsType === "super_over"
+        ? 1
+        : Number(match.overs_per_innings);
+
+    if (!Number.isInteger(oversLimit) || oversLimit < 1) {
+      throw new Error("The innings overs limit is invalid.");
+    }
+
+    // Create the innings.
+    const inningsResult = await client.query(
+      `
+        INSERT INTO innings (
+          match_id,
+          innings_type,
+          innings_number,
+          super_over_number,
+          batting_team_id,
+          bowling_team_id
+        )
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING *
+      `,
+      [
+        matchId,
+        inningsType,
+        inningsNumber,
+        superOverNumber,
+        battingTeamId,
+        bowlingTeamId,
+      ]
+    );
+
+    const innings = inningsResult.rows[0];
+
+    // Set the initial batting and bowling state.
+    await client.query(
+      `
+        INSERT INTO innings_state (
+          innings_id,
+          striker_id,
+          non_striker_id,
+          current_bowler_id,
+          next_batting_position,
+          last_event_number
+        )
+        VALUES ($1, $2, $3, $4, 3, 1)
+      `,
+      [innings.id, strikerId, nonStrikerId, bowlerId]
+    );
+
+    // Register the two opening batters.
+    await client.query(
+      `
+        INSERT INTO match_player_stats (
+          innings_id,
+          player_id,
+          did_bat,
+          batting_position
+        )
+        VALUES
+          ($1, $2, TRUE, 1),
+          ($1, $3, TRUE, 2)
+      `,
+      [innings.id, strikerId, nonStrikerId]
+    );
+
+    const beforeState = {};
+
+    const afterState = {
+      inningsId: innings.id,
+      strikerId,
+      nonStrikerId,
+      currentBowlerId: bowlerId,
+      nextBattingPosition: 3,
+      lastEventNumber: 1,
+      battingTeamId,
+      bowlingTeamId,
+    };
+
+    const payload = {
+      inningsType,
+      inningsNumber,
+      superOverNumber,
+      battingTeamId,
+      bowlingTeamId,
+      strikerId,
+      nonStrikerId,
+      bowlerId,
+      oversLimit,
+    };
+
+    // Record the innings-start event.
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id
+        )
+        VALUES ($1, 1, 'start_innings', $2, $3, $4, $5)
+      `,
+      [
+        innings.id,
+        payload,
+        beforeState,
+        afterState,
+        actorMemberId,
+      ]
+    );
+
+    // Mark the match as in progress.
+    if (inningsType === "regular" && inningsNumber === 1) {
+      await client.query(
+        `
+          UPDATE matches
+          SET
+            status = 'in_progress',
+            batting_first_team_id = $2,
+            updated_at = NOW()
+          WHERE id = $1
+        `,
+        [matchId, battingTeamId]
+      );
+    } else {
+      await client.query(
+        `
+          UPDATE matches
+          SET
+            status = 'in_progress',
+            updated_at = NOW()
+          WHERE id = $1
+        `,
+        [matchId]
+      );
+    }
+
+    // Keep an audit record of who started the innings.
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          new_data
+        )
+        VALUES ($1, $2, $3, 'start_innings', 'innings', $4, $5)
+      `,
+      [
+        matchId,
+        actorMemberId,
+        actorLabel,
+        innings.id,
+        {
+          ...payload,
+          inningsId: innings.id,
+        },
+      ]
+    );
+
+    return {
+      innings,
+      state: afterState,
+      oversLimit,
+    };
+  });
+};
+
+const getInningsState = async (inningsId) => {
+  validateId(inningsId, "Innings ID");
+
+  const result = await pool.query(
+    `
+      SELECT
+        i.id AS innings_id,
+        i.match_id,
+        i.innings_type,
+        i.innings_number,
+        i.super_over_number,
+        i.batting_team_id,
+        i.bowling_team_id,
+        i.total_runs,
+        i.wickets,
+        i.legal_balls,
+        i.byes,
+        i.leg_byes,
+        i.wides,
+        i.no_balls,
+        i.penalty_runs,
+        i.is_completed,
+
+        s.striker_id,
+        s.non_striker_id,
+        s.current_bowler_id,
+        s.next_batting_position,
+        s.last_event_number,
+
+        t.overs_per_innings
+
+      FROM innings i
+      JOIN innings_state s ON s.innings_id = i.id
+      JOIN matches m ON m.id = i.match_id
+      JOIN tournaments t ON t.id = m.tournament_id
+
+      WHERE i.id = $1
+    `,
+    [inningsId]
+  );
+
+  if (result.rowCount === 0) {
+    throw new Error("Innings or its scoring state was not found.");
+  }
+
+  const row = result.rows[0];
+
+  return {
+    ...row,
+    overs_limit:
+      row.innings_type === "super_over"
+        ? 1
+        : row.overs_per_innings,
+    overs: Math.floor(row.legal_balls / 6),
+    balls: row.legal_balls % 6,
+  };
+};
+
+
+const BOWLER_CREDITED_DISMISSALS = new Set([
+  "bowled",
+  "caught",
+  "lbw",
+  "stumped",
+  "hit_wicket",
+]);
+
+const recordDelivery = async ({
+  inningsId,
+  strikerId,
+  nonStrikerId,
+  bowlerId,
+  batterRuns = 0,
+  byes = 0,
+  legByes = 0,
+  wides = 0,
+  noBalls = 0,
+  penaltyRuns = 0,
+  runsCompleted = 0,
+  battersCrossed = false,
+  dismissalType = null,
+  dismissedPlayerId = null,
+  fielderId = null,
+  incomingBatterId = null,
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(inningsId, "Innings ID");
+
+  if (actorMemberId) {
+    validateId(actorMemberId, "Actor member ID");
+  }
+
+  const delivery = validateDeliveryInput({
+    strikerId,
+    nonStrikerId,
+    bowlerId,
+    batterRuns,
+    byes,
+    legByes,
+    wides,
+    noBalls,
+    penaltyRuns,
+    runsCompleted,
+    battersCrossed,
+    dismissalType,
+    dismissedPlayerId,
+    fielderId,
+    incomingBatterId,
+  });
+
+  if (
+    runsCompleted > batterRuns + byes + legByes
+  ) {
+    throw new Error(
+      "Completed runs cannot exceed batter runs, byes and leg-byes."
+    );
+  }
+
+  if (
+    (batterRuns === 4 || batterRuns === 6) &&
+    runsCompleted > 0
+  ) {
+    throw new Error(
+      "Boundary runs cannot also be recorded as completed runs."
+    );
+  }
+
+  if (wides > 0 && dismissalType !== null &&
+      !["run_out", "stumped", "hit_wicket", "obstructing_field"].includes(dismissalType)) {
+    throw new Error(
+      "This dismissal type cannot be recorded on a wide delivery."
+    );
+  }
+
+  if (noBalls > 0 && dismissalType !== null &&
+      !["run_out", "obstructing_field", "hit_ball_twice"].includes(dismissalType)) {
+    throw new Error(
+      "This dismissal type cannot be recorded on a no-ball."
+    );
+  }
+
+  return withTransaction(async (client) => {
+    // Lock the innings and current scoring state.
+    const stateResult = await client.query(
+      `
+        SELECT
+          i.*,
+          s.striker_id,
+          s.non_striker_id,
+          s.current_bowler_id,
+          s.next_batting_position,
+          s.last_event_number,
+          m.status AS match_status,
+          t.overs_per_innings
+        FROM innings i
+        JOIN innings_state s ON s.innings_id = i.id
+        JOIN matches m ON m.id = i.match_id
+        JOIN tournaments t ON t.id = m.tournament_id
+        WHERE i.id = $1
+        FOR UPDATE OF i, s, m
+      `,
+      [inningsId]
+    );
+
+    if (stateResult.rowCount === 0) {
+      throw new Error("Innings or scoring state not found.");
+    }
+
+    const current = stateResult.rows[0];
+
+    if (current.is_completed) {
+      throw new Error("This innings has already been completed.");
+    }
+
+    if (current.match_status !== "in_progress") {
+      throw new Error("The match is not currently in progress.");
+    }
+
+    if (
+      String(current.striker_id) !== String(strikerId) ||
+      String(current.non_striker_id) !== String(nonStrikerId)
+    ) {
+      throw new Error(
+        "The supplied batters do not match the current innings state."
+      );
+    }
+
+    if (String(current.current_bowler_id) !== String(bowlerId)) {
+      throw new Error(
+        "The supplied bowler does not match the current innings state."
+      );
+    }
+
+    if (
+      current.striker_id === null ||
+      current.non_striker_id === null ||
+      current.current_bowler_id === null
+    ) {
+      throw new Error("The innings does not have active players selected.");
+    }
+
+    const oversLimit =
+      current.innings_type === "super_over"
+        ? 1
+        : current.overs_per_innings;
+
+    const legalBallsBefore = Number(current.legal_balls);
+    const wicketsBefore = Number(current.wickets);
+    const runsBefore = Number(current.total_runs);
+
+    if (legalBallsBefore >= oversLimit * 6) {
+      throw new Error("The allotted overs have already been completed.");
+    }
+
+    if (wicketsBefore >= 10) {
+      throw new Error("The batting team is already all out.");
+    }
+
+    // Verify the active players belong to the correct match squads.
+    const squadResult = await client.query(
+      `
+        SELECT team_id, player_id
+        FROM match_players
+        WHERE match_id = $1
+          AND (
+            (team_id = $2 AND player_id = ANY($3::uuid[]))
+            OR
+            (team_id = $4 AND player_id = $5)
+          )
+      `,
+      [
+        current.match_id,
+        current.batting_team_id,
+        [strikerId, nonStrikerId],
+        current.bowling_team_id,
+        bowlerId,
+      ]
+    );
+
+    if (squadResult.rowCount !== 3) {
+      throw new Error(
+        "One or more active players do not belong to the correct match squad."
+      );
+    }
+
+    if (fielderId !== null) {
+      const fielderResult = await client.query(
+        `
+          SELECT 1
+          FROM match_players
+          WHERE match_id = $1
+            AND team_id = $2
+            AND player_id = $3
+        `,
+        [current.match_id, current.bowling_team_id, fielderId]
+      );
+
+      if (fielderResult.rowCount !== 1) {
+        throw new Error(
+          "The fielder must belong to the bowling team's match squad."
+        );
+      }
+    }
+
+    // Calculate the next delivery position.
+    const overNumber = Math.floor(legalBallsBefore / 6) + 1;
+    const ballInOver = (legalBallsBefore % 6) + 1;
+
+    // MAX is used because undone deliveries will remain in the database.
+    const numberResult = await client.query(
+      `
+        SELECT COALESCE(MAX(delivery_number), 0) + 1 AS next_number
+        FROM deliveries
+        WHERE innings_id = $1
+      `,
+      [inningsId]
+    );
+
+    const deliveryNumber = Number(numberResult.rows[0].next_number);
+
+    // Calculate the new score.
+    const newTotalRuns = runsBefore + delivery.totalRuns;
+    const newWickets =
+      wicketsBefore + (dismissalType !== null ? 1 : 0);
+
+    const newLegalBalls =
+      legalBallsBefore + (delivery.isLegalDelivery ? 1 : 0);
+
+    const inningsCompleted =
+      newWickets >= 10 ||
+      newLegalBalls >= oversLimit * 6;
+
+    // Check whether the second innings has reached its target.
+    let targetReached = false;
+
+    if (
+      current.innings_type === "regular" &&
+      Number(current.innings_number) === 2
+    ) {
+      const firstInningsResult = await client.query(
+        `
+          SELECT total_runs
+          FROM innings
+          WHERE match_id = $1
+            AND innings_type = 'regular'
+            AND innings_number = 1
+          FOR SHARE
+        `,
+        [current.match_id]
+      );
+
+      if (firstInningsResult.rowCount === 1) {
+        const target = Number(firstInningsResult.rows[0].total_runs) + 1;
+        targetReached = newTotalRuns >= target;
+      }
+    }
+
+    const completed =
+      inningsCompleted ||
+      targetReached;
+
+    // A new batter is required after a wicket if the innings continues.
+    if (dismissalType !== null && !completed) {
+      if (incomingBatterId === null) {
+        throw new Error(
+          "Select an incoming batter before recording this wicket."
+        );
+      }
+
+      if (
+        String(incomingBatterId) === String(strikerId) ||
+        String(incomingBatterId) === String(nonStrikerId)
+      ) {
+        throw new Error(
+          "The incoming batter must be different from the current batters."
+        );
+      }
+
+      const incomingResult = await client.query(
+        `
+          SELECT 1
+          FROM match_players mp
+          WHERE mp.match_id = $1
+            AND mp.team_id = $2
+            AND mp.player_id = $3
+        `,
+        [
+          current.match_id,
+          current.batting_team_id,
+          incomingBatterId,
+        ]
+      );
+
+      if (incomingResult.rowCount !== 1) {
+        throw new Error(
+          "The incoming batter must belong to the batting team's match squad."
+        );
+      }
+
+      const alreadyBattedResult = await client.query(
+        `
+          SELECT 1
+          FROM match_player_stats
+          WHERE innings_id = $1
+            AND player_id = $2
+            AND did_bat = TRUE
+        `,
+        [inningsId, incomingBatterId]
+      );
+
+      if (alreadyBattedResult.rowCount > 0) {
+        throw new Error(
+          "This player has already batted in this innings."
+        );
+      }
+    }
+
+    // Insert the delivery. Generated totals are calculated by PostgreSQL.
+    const deliveryResult = await client.query(
+      `
+        INSERT INTO deliveries (
+          innings_id,
+          delivery_number,
+          over_number,
+          ball_in_over,
+          striker_id,
+          non_striker_id,
+          bowler_id,
+          batter_runs,
+          byes,
+          leg_byes,
+          wides,
+          no_balls,
+          penalty_runs,
+          is_legal_delivery,
+          counts_as_ball_faced,
+          dismissal_type,
+          dismissed_player_id,
+          fielder_id
+        )
+        VALUES (
+          $1, $2, $3, $4, $5, $6, $7,
+          $8, $9, $10, $11, $12, $13,
+          $14, $15, $16, $17, $18
+        )
+        RETURNING *
+      `,
+      [
+        inningsId,
+        deliveryNumber,
+        overNumber,
+        ballInOver,
+        strikerId,
+        nonStrikerId,
+        bowlerId,
+        batterRuns,
+        byes,
+        legByes,
+        wides,
+        noBalls,
+        penaltyRuns,
+        delivery.isLegalDelivery,
+        delivery.ballsFaced === 1,
+        dismissalType,
+        dismissedPlayerId,
+        fielderId,
+      ]
+    );
+
+    const savedDelivery = deliveryResult.rows[0];
+
+    // Update the striker's batting figures.
+    await client.query(
+      `
+        UPDATE match_player_stats
+        SET
+          runs_scored = runs_scored + $3,
+          balls_faced = balls_faced + $4,
+          fours = fours + $5,
+          sixes = sixes + $6,
+          updated_at = NOW()
+        WHERE innings_id = $1
+          AND player_id = $2
+      `,
+      [
+        inningsId,
+        strikerId,
+        batterRuns,
+        delivery.ballsFaced,
+        batterRuns === 4 ? 1 : 0,
+        batterRuns === 6 ? 1 : 0,
+      ]
+    );
+
+    // Update the bowler's figures.
+        // Update bowling statistics only when the bowler actually delivers.
+    const bowlerWicket =
+      dismissalType !== null &&
+      BOWLER_CREDITED_DISMISSALS.has(dismissalType);
+
+    await client.query(
+      `
+        INSERT INTO match_player_stats (
+          innings_id,
+          player_id,
+          did_bowl,
+          bowling_order,
+          bowling_legal_balls,
+          runs_conceded,
+          wickets_taken
+        )
+        VALUES (
+          $1,
+          $2,
+          TRUE,
+          (
+            SELECT COALESCE(MAX(bowling_order), 0) + 1
+            FROM match_player_stats
+            WHERE innings_id = $1
+              AND did_bowl = TRUE
+          ),
+          $3,
+          $4,
+          $5
+        )
+        ON CONFLICT (innings_id, player_id)
+        DO UPDATE SET
+          did_bowl = TRUE,
+          bowling_order = COALESCE(
+            match_player_stats.bowling_order,
+            EXCLUDED.bowling_order
+          ),
+          bowling_legal_balls =
+            match_player_stats.bowling_legal_balls + EXCLUDED.bowling_legal_balls,
+          runs_conceded =
+            match_player_stats.runs_conceded + EXCLUDED.runs_conceded,
+          wickets_taken =
+            match_player_stats.wickets_taken + EXCLUDED.wickets_taken,
+          updated_at = NOW()
+      `,
+      [
+        inningsId,
+        bowlerId,
+        delivery.isLegalDelivery ? 1 : 0,
+        delivery.bowlerRunsConceded,
+        bowlerWicket ? 1 : 0,
+      ]
+    );
+
+    // Update the dismissed player's batting record.
+    if (dismissalType !== null) {
+      await client.query(
+        `
+          UPDATE match_player_stats
+          SET
+            dismissal_type = $3,
+            dismissed_by_bowler_id = $4,
+            fielder_id = $5,
+            updated_at = NOW()
+          WHERE innings_id = $1
+            AND player_id = $2
+        `,
+        [
+          inningsId,
+          dismissedPlayerId,
+          dismissalType,
+          bowlerWicket ? bowlerId : null,
+          fielderId,
+        ]
+      );
+    }
+
+    // Update the innings totals and extras.
+    await client.query(
+      `
+        UPDATE innings
+        SET
+          total_runs = total_runs + $2,
+          wickets = wickets + $3,
+          legal_balls = legal_balls + $4,
+          byes = byes + $5,
+          leg_byes = leg_byes + $6,
+          wides = wides + $7,
+          no_balls = no_balls + $8,
+          penalty_runs = penalty_runs + $9,
+          is_completed = $10,
+          completed_at = CASE WHEN $10 THEN NOW() ELSE NULL END,
+          updated_at = NOW()
+        WHERE id = $1
+      `,
+      [
+        inningsId,
+        delivery.totalRuns,
+        dismissalType !== null ? 1 : 0,
+        delivery.isLegalDelivery ? 1 : 0,
+        byes,
+        legByes,
+        wides,
+        noBalls,
+        penaltyRuns,
+        completed,
+      ]
+    );
+
+    // Calculate the batter positions after running.
+    let nextStrikerId = strikerId;
+    let nextNonStrikerId = nonStrikerId;
+
+    const swapBatters = () => {
+      const temporary = nextStrikerId;
+      nextStrikerId = nextNonStrikerId;
+      nextNonStrikerId = temporary;
+    };
+
+    if (runsCompleted % 2 === 1) {
+      swapBatters();
+    }
+
+    // A run-out can happen after the batters cross but before
+    // another run has been completed.
+    if (
+      dismissalType === "run_out" &&
+      battersCrossed &&
+      runsCompleted % 2 === 0
+    ) {
+      swapBatters();
+    }
+
+    // Replace the dismissed batter at their current end.
+    if (dismissalType !== null && !completed) {
+      if (String(nextStrikerId) === String(dismissedPlayerId)) {
+        nextStrikerId = incomingBatterId;
+      } else if (
+        String(nextNonStrikerId) === String(dismissedPlayerId)
+      ) {
+        nextNonStrikerId = incomingBatterId;
+      } else {
+        throw new Error(
+          "Could not determine the dismissed batter's position."
+        );
+      }
+
+      await client.query(
+        `
+          INSERT INTO match_player_stats (
+            innings_id,
+            player_id,
+            did_bat,
+            batting_position
+          )
+          VALUES ($1, $2, TRUE, $3)
+        `,
+        [
+          inningsId,
+          incomingBatterId,
+          current.next_batting_position,
+        ]
+      );
+    }
+
+    // Change ends after a completed over, unless the innings is over.
+    const overCompleted =
+      delivery.isLegalDelivery &&
+      newLegalBalls > 0 &&
+      newLegalBalls % 6 === 0;
+
+    if (overCompleted && !completed) {
+      swapBatters();
+    }
+
+    if (completed) {
+      nextStrikerId = null;
+      nextNonStrikerId = null;
+    }
+
+    // Update maiden figures after a completed over.
+    if (overCompleted) {
+      const overRunsResult = await client.query(
+        `
+          SELECT COALESCE(SUM(bowler_runs_conceded), 0) AS runs_conceded
+          FROM deliveries
+          WHERE innings_id = $1
+            AND over_number = $2
+            AND bowler_id = $3
+        `,
+        [inningsId, overNumber, bowlerId]
+      );
+
+      if (Number(overRunsResult.rows[0].runs_conceded) === 0) {
+        await client.query(
+          `
+            UPDATE match_player_stats
+            SET maidens = maidens + 1,
+                updated_at = NOW()
+            WHERE innings_id = $1
+              AND player_id = $2
+          `,
+          [inningsId, bowlerId]
+        );
+      }
+    }
+
+    const nextBattingPosition =
+      dismissalType !== null && !completed
+        ? Number(current.next_batting_position) + 1
+        : Number(current.next_batting_position);
+
+    const eventNumber = Number(current.last_event_number) + 1;
+
+    const beforeState = {
+      strikerId,
+      nonStrikerId,
+      currentBowlerId: bowlerId,
+      nextBattingPosition: Number(current.next_batting_position),
+      totalRuns: runsBefore,
+      wickets: wicketsBefore,
+      legalBalls: legalBallsBefore,
+    };
+
+    const afterState = {
+      strikerId: nextStrikerId,
+      nonStrikerId: nextNonStrikerId,
+      currentBowlerId: bowlerId,
+      nextBattingPosition,
+      totalRuns: newTotalRuns,
+      wickets: newWickets,
+      legalBalls: newLegalBalls,
+      isCompleted: completed,
+    };
+
+    await client.query(
+      `
+        UPDATE innings_state
+        SET
+          striker_id = $2,
+          non_striker_id = $3,
+          next_batting_position = $4,
+          last_event_number = $5,
+          updated_at = NOW()
+        WHERE innings_id = $1
+      `,
+      [
+        inningsId,
+        nextStrikerId,
+        nextNonStrikerId,
+        nextBattingPosition,
+        eventNumber,
+      ]
+    );
+
+    // Record the delivery event for history and future undo.
+    const payload = {
+      deliveryId: savedDelivery.id,
+      deliveryNumber,
+      overNumber,
+      ballInOver,
+      batterRuns,
+      byes,
+      legByes,
+      wides,
+      noBalls,
+      penaltyRuns,
+      totalRuns: delivery.totalRuns,
+      bowlerRunsConceded: delivery.bowlerRunsConceded,
+      runsCompleted,
+      battersCrossed,
+      dismissalType,
+      dismissedPlayerId,
+      fielderId,
+      incomingBatterId,
+      overCompleted,
+      inningsCompleted: completed,
+      targetReached,
+    };
+
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          delivery_id,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id
+        )
+        VALUES ($1, $2, 'delivery', $3, $4::jsonb, $5::jsonb, $6::jsonb, $7)
+      `,
+      [
+        inningsId,
+        eventNumber,
+        savedDelivery.id,
+        JSON.stringify(payload),
+        JSON.stringify(beforeState),
+        JSON.stringify(afterState),
+        actorMemberId,
+      ]
+    );
+
+    // Record the scoring action in the match audit log.
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data
+        )
+        VALUES (
+          $1, $2, $3, 'record_delivery',
+          'delivery', $4, $5::jsonb, $6::jsonb
+        )
+      `,
+      [
+        current.match_id,
+        actorMemberId,
+        actorLabel,
+        savedDelivery.id,
+        JSON.stringify(beforeState),
+        JSON.stringify({
+          ...payload,
+          afterState,
+        }),
+      ]
+    );
+
+    return {
+      delivery: savedDelivery,
+      score: {
+        totalRuns: newTotalRuns,
+        wickets: newWickets,
+        legalBalls: newLegalBalls,
+        overs: Math.floor(newLegalBalls / 6),
+        balls: newLegalBalls % 6,
+        oversLimit,
+      },
+      state: afterState,
+      overCompleted,
+      inningsCompleted: completed,
+      targetReached,
+    };
+  });
+};
+
+const changeBowler = async ({
+  inningsId,
+  newBowlerId,
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(inningsId, "Innings ID");
+  validateId(newBowlerId, "New bowler ID");
+
+  if (actorMemberId) {
+    validateId(actorMemberId, "Actor member ID");
+  }
+
+  return withTransaction(async (client) => {
+    // Lock the innings, scoring state and match.
+    const stateResult = await client.query(
+      `
+        SELECT
+          i.id AS innings_id,
+          i.match_id,
+          i.bowling_team_id,
+          i.total_runs,
+          i.wickets,
+          i.legal_balls,
+          i.is_completed,
+          s.striker_id,
+          s.non_striker_id,
+          s.current_bowler_id,
+          s.next_batting_position,
+          s.last_event_number,
+          m.status AS match_status,
+          t.overs_per_innings,
+          i.innings_type
+        FROM innings i
+        JOIN innings_state s ON s.innings_id = i.id
+        JOIN matches m ON m.id = i.match_id
+        JOIN tournaments t ON t.id = m.tournament_id
+        WHERE i.id = $1
+        FOR UPDATE OF i, s, m
+      `,
+      [inningsId]
+    );
+
+    if (stateResult.rowCount === 0) {
+      throw new Error("Innings or scoring state not found.");
+    }
+
+    const current = stateResult.rows[0];
+
+    if (current.is_completed) {
+      throw new Error("This innings has already been completed.");
+    }
+
+    if (current.match_status !== "in_progress") {
+      throw new Error("The match is not currently in progress.");
+    }
+
+    if (current.current_bowler_id === null) {
+      throw new Error("No current bowler is selected.");
+    }
+
+    if (String(current.current_bowler_id) === String(newBowlerId)) {
+      throw new Error("The selected player is already the current bowler.");
+    }
+
+    // A bowler change is permitted only at an over boundary.
+    const legalBalls = Number(current.legal_balls);
+
+    if (legalBalls % 6 !== 0) {
+      throw new Error("The bowler can only be changed at the start of an over.");
+    }
+
+    const oversLimit =
+      current.innings_type === "super_over"
+        ? 1
+        : Number(current.overs_per_innings);
+
+    if (legalBalls >= oversLimit * 6) {
+      throw new Error("The allotted overs have already been completed.");
+    }
+
+    // Verify that the new bowler belongs to the bowling team's match squad.
+    const squadResult = await client.query(
+      `
+        SELECT 1
+        FROM match_players
+        WHERE match_id = $1
+          AND team_id = $2
+          AND player_id = $3
+      `,
+      [current.match_id, current.bowling_team_id, newBowlerId]
+    );
+
+    if (squadResult.rowCount !== 1) {
+      throw new Error(
+        "The selected bowler must belong to the bowling team's match squad."
+      );
+    }
+
+    const eventNumber = Number(current.last_event_number) + 1;
+    const overNumber = Math.floor(legalBalls / 6) + 1;
+
+    const beforeState = {
+      strikerId: current.striker_id,
+      nonStrikerId: current.non_striker_id,
+      currentBowlerId: current.current_bowler_id,
+      nextBattingPosition: Number(current.next_batting_position),
+      totalRuns: Number(current.total_runs),
+      wickets: Number(current.wickets),
+      legalBalls,
+    };
+
+    const afterState = {
+      ...beforeState,
+      currentBowlerId: newBowlerId,
+    };
+
+    // Update the active bowler and event sequence.
+    await client.query(
+      `
+        UPDATE innings_state
+        SET
+          current_bowler_id = $2,
+          last_event_number = $3,
+          updated_at = NOW()
+        WHERE innings_id = $1
+      `,
+      [inningsId, newBowlerId, eventNumber]
+    );
+
+        const payload = {
+      previousBowlerId: current.current_bowler_id,
+      newBowlerId,
+      overNumber,
+    };
+
+    // Record the event for history and future undo support.
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id
+        )
+        VALUES ($1, $2, 'change_bowler', $3::jsonb, $4::jsonb, $5::jsonb, $6)
+      `,
+      [
+        inningsId,
+        eventNumber,
+        JSON.stringify(payload),
+        JSON.stringify(beforeState),
+        JSON.stringify(afterState),
+        actorMemberId,
+      ]
+    );
+
+    // Record the action in the match audit log.
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data
+        )
+        VALUES (
+          $1, $2, $3, 'change_bowler',
+          'innings', $4, $5::jsonb, $6::jsonb
+        )
+      `,
+      [
+        current.match_id,
+        actorMemberId,
+        actorLabel,
+        inningsId,
+        JSON.stringify(beforeState),
+        JSON.stringify({
+          ...payload,
+          afterState,
+        }),
+      ]
+    );
+
+    return {
+      inningsId,
+      overNumber,
+      previousBowlerId: current.current_bowler_id,
+      currentBowlerId: newBowlerId,
+      state: afterState,
+      eventNumber,
+    };
+  });
+};
+
+/*
+|--------------------------------------------------------------------------
+| Exports
+|--------------------------------------------------------------------------
+*/
+
+module.exports = {
+  validateDeliveryInput,
+  withTransaction,
+  startInnings,
+  getInningsState,
+  recordDelivery,
+  changeBowler,
+};
