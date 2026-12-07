@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
@@ -42,39 +42,22 @@ const matches = [
     ],
   },
   {
-    id: 'match-002',
-    status: 'live',
-    format: 'T20',
-    tournament: 'BCCUC Premier League',
-    date: '07 Dec 2026',
-    venue: 'Northside Cricket Arena',
-    team1: {
-      name: 'Harbour XI',
-      short: 'HX',
-      score: '118/3',
-      overs: '14.0',
-      batting: true,
-    },
-    team2: {
-      name: 'Northside CC',
-      short: 'NC',
-      score: '0/0',
-      overs: '0.0',
-      batting: false,
-    },
-    result: 'Harbour XI are currently batting.',
-    runRate: '8.42',
-    target: null,
-    currentInnings: '1st Innings',
-    batsmen: [
-      { name: 'M. Silva', runs: 47, balls: 29, fours: 5, sixes: 2 },
-      { name: 'T. Rao', runs: 21, balls: 14, fours: 2, sixes: 0 },
-    ],
-    bowlers: [
-      { name: 'D. Fernando', overs: '3.0', runs: 26, wickets: 1 },
-      { name: 'K. Patel', overs: '3.0', runs: 32, wickets: 1 },
-    ],
+  id: 'match-002',
+  status: 'upcoming',
+  format: 'T20',
+  tournament: 'BCCUC Premier League',
+  date: '08 Dec 2026',
+  time: '10:00 AM',
+  venue: 'Northside Cricket Arena',
+  team1: {
+    name: 'Harbour XI',
+    short: 'HX',
   },
+  team2: {
+    name: 'Northside CC',
+    short: 'NC',
+  },
+},
   {
     id: 'match-003',
     status: 'upcoming',
@@ -147,6 +130,364 @@ const filters = [
   { label: 'Upcoming', value: 'upcoming' },
   { label: 'Completed', value: 'completed' },
 ]
+
+function ScoreboardCarousel({ matches }) {
+  const [activeIndex, setActiveIndex] = useState(0)
+
+  useEffect(() => {
+    if (matches.length < 2) return undefined
+
+    const intervalId = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % matches.length)
+    }, 5000)
+
+    return () => window.clearInterval(intervalId)
+  }, [matches.length])
+
+  const match = matches[activeIndex]
+
+  if (!match) return null
+
+  const isUpcoming = match.status === 'upcoming'
+
+  const battingTeam = match.status === 'live'
+    ? (match.team1.batting ? match.team1 : match.team2)
+    : match.team2
+
+  const opposingTeam = battingTeam === match.team1
+    ? match.team2
+    : match.team1
+
+  const [runs = '--', wickets = '--'] =
+    (battingTeam.score || '--/--').split('/')
+
+  const firstBowler = match.bowlers?.[0]
+  const topBatter = match.batsmen?.[0]
+
+  const statusLabel = {
+    live: 'Live innings',
+    upcoming: 'Next fixture',
+    completed: 'Match completed',
+  }[match.status]
+
+  return (
+    <div className="ls-scoreboard-wrap" aria-live="polite">
+
+      <div className="ls-scoreboard" key={match.id}>
+
+        <div className="ls-scoreboard-top">
+          <span className="ls-scoreboard-brand">
+            BCCUC • MATCH CENTRE
+          </span>
+
+          <span className={`ls-board-status ls-board-status-${match.status}`}>
+            {match.status === 'live' && <i />}
+            {statusLabel}
+          </span>
+        </div>
+
+        <div className="ls-board-team-strip">
+          <span>
+            <b>NO. 5</b>
+            <strong>{match.team1.short}</strong>
+          </span>
+
+          <span className="ls-board-vs">VS</span>
+
+          <span>
+            <b>NO. 4</b>
+            <strong>{match.team2.short}</strong>
+          </span>
+        </div>
+
+        <div className="ls-board-total">
+
+          <span className="ls-board-label">
+            {isUpcoming ? 'NEXT MATCH' : 'TOTAL'}
+          </span>
+
+          {isUpcoming ? (
+            <strong className="ls-board-fixture">
+              FIXTURE
+            </strong>
+          ) : (
+            <div className="ls-board-score-line">
+              <ScoreDigits value={runs} />
+              <span className="ls-board-wicket-divider">/</span>
+              <ScoreDigits value={wickets} />
+            </div>
+          )}
+
+          <span className="ls-board-innings">
+            {isUpcoming
+              ? `${match.team1.short} vs ${match.team2.short}`
+              : `${battingTeam.name} • ${match.currentInnings || 'Innings'}`}
+          </span>
+
+        </div>
+
+        <div className="ls-board-grid">
+
+          <div className="ls-board-cell">
+            <span className="ls-board-label">FOR</span>
+
+            <div className="ls-board-cell-value">
+              <ScoreDigits value={isUpcoming ? '--' : wickets} />
+              <small>WKTS</small>
+            </div>
+          </div>
+
+          <div className="ls-board-cell">
+            <span className="ls-board-label">OVERS</span>
+
+            <div className="ls-board-cell-value">
+              <ScoreDigits value={
+                isUpcoming ? '--' : battingTeam.overs || '0.0'
+              } />
+            </div>
+          </div>
+
+          <div className="ls-board-cell">
+            <span className="ls-board-label">RUN RATE</span>
+
+            <div className="ls-board-cell-value">
+              <ScoreDigits value={
+                isUpcoming ? '--' : match.runRate || '--'
+              } />
+            </div>
+          </div>
+
+          <div className="ls-board-cell">
+            <span className="ls-board-label">
+              {isUpcoming ? 'STARTS' : 'OPPONENT'}
+            </span>
+
+            <strong className="ls-board-detail-value">
+              {isUpcoming
+                ? (match.time || match.date)
+                : opposingTeam.short}
+            </strong>
+          </div>
+
+        </div>
+
+        <div className="ls-board-bottom">
+
+          <div>
+            <span className="ls-board-label">
+              {isUpcoming ? 'VENUE' : 'TOP BATTER'}
+            </span>
+
+            <strong>
+              {isUpcoming
+                ? match.venue
+                : topBatter
+                  ? `${topBatter.name}  ${topBatter.runs} (${topBatter.balls})`
+                  : 'Score details unavailable'}
+            </strong>
+          </div>
+
+          <div>
+            <span className="ls-board-label">
+              {isUpcoming ? 'DATE' : 'BOWLER'}
+            </span>
+
+            <strong>
+              {isUpcoming
+                ? match.date
+                : firstBowler
+                  ? `${firstBowler.name}  ${firstBowler.wickets}/${firstBowler.runs}`
+                  : 'Details unavailable'}
+            </strong>
+          </div>
+
+        </div>
+
+        <div className="ls-board-footer">
+          <span>{match.tournament}</span>
+          <span>{match.format} • {match.venue}</span>
+        </div>
+
+      </div>
+
+      <div className="ls-scoreboard-controls">
+
+        <span>
+          {String(activeIndex + 1).padStart(2, '0')} / {String(matches.length).padStart(2, '0')}
+        </span>
+
+        <div className="ls-scoreboard-dots">
+          {matches.map((item, index) => (
+            <button
+              type="button"
+              key={item.id}
+              className={index === activeIndex ? 'is-active' : ''}
+              onClick={() => setActiveIndex(index)}
+              aria-label={`Show ${item.team1.name} versus ${item.team2.name}`}
+              aria-pressed={index === activeIndex}
+            />
+          ))}
+        </div>
+
+        <span className="ls-board-rotate-label">
+          AUTO ROTATE · 5 SEC
+        </span>
+
+      </div>
+
+    </div>
+  )
+}
+
+
+function ScoreDigits({ value, className = '' }) {
+  return (
+    <span
+      className={`ls-score-digits ${className}`}
+      aria-label={String(value)}
+    >
+      {String(value ?? '--').split('').map((digit, index) => (
+        <span
+          className="ls-score-digit"
+          key={`${index}-${digit}`}
+        >
+          {digit}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function LiveScoreboard({ match }) {
+  if (!match) {
+    return (
+      <div className="ls-scoreboard ls-scoreboard-empty">
+        <span className="ls-board-label">BCCUC MATCH CENTRE</span>
+        <h2>No live match currently</h2>
+        <p>The next fixture will appear here when available.</p>
+      </div>
+    )
+  }
+
+  const battingTeam = match.team1.batting
+    ? match.team1
+    : match.team2
+
+  const bowlingTeam = battingTeam === match.team1
+    ? match.team2
+    : match.team1
+
+  const [runs = '--', wickets = '--'] =
+    (battingTeam.score || '--/--').split('/')
+
+  const topBatter = match.batsmen?.[0]
+  const currentBowler = match.bowlers?.[0]
+
+  return (
+    <div className="ls-scoreboard-wrap">
+      <div className="ls-scoreboard">
+
+        <div className="ls-scoreboard-header">
+          <span>BCCUC CRICKET</span>
+          <span className="ls-board-live">
+            <i />
+            LIVE
+          </span>
+        </div>
+
+        <div className="ls-board-teams">
+          <div>
+            <span className="ls-board-team-number">NO. 5</span>
+            <strong>{match.team1.short}</strong>
+          </div>
+
+          <span className="ls-board-vs">VS</span>
+
+          <div>
+            <span className="ls-board-team-number">NO. 4</span>
+            <strong>{match.team2.short}</strong>
+          </div>
+        </div>
+
+        <div className="ls-board-total">
+          <span className="ls-board-heading">TOTAL</span>
+
+          <div
+            className="ls-board-main-score"
+            key={`${match.id}-${battingTeam.score}-${battingTeam.overs}`}
+          >
+            <ScoreDigits value={runs} />
+            <span className="ls-board-slash">/</span>
+            <ScoreDigits value={wickets} />
+          </div>
+
+          <span className="ls-board-batting-team">
+            {battingTeam.name} BATTING
+          </span>
+        </div>
+
+        <div className="ls-board-details">
+
+          <div className="ls-board-detail">
+            <span className="ls-board-heading">FOR</span>
+            <div>
+              <ScoreDigits value={wickets} />
+              <small>WKTS</small>
+            </div>
+          </div>
+
+          <div className="ls-board-detail">
+            <span className="ls-board-heading">OVERS</span>
+            <ScoreDigits value={battingTeam.overs || '0.0'} />
+          </div>
+
+          <div className="ls-board-detail">
+            <span className="ls-board-heading">RUN RATE</span>
+            <ScoreDigits value={match.runRate || '--'} />
+          </div>
+
+          <div className="ls-board-detail">
+            <span className="ls-board-heading">TARGET</span>
+            <ScoreDigits value={match.target || '--'} />
+          </div>
+
+        </div>
+
+        <div className="ls-board-player-details">
+
+          <div>
+            <span className="ls-board-heading">LAST MAN / BATTER</span>
+            <strong>
+              {topBatter
+                ? `${topBatter.name} ${topBatter.runs} (${topBatter.balls})`
+                : 'Details unavailable'}
+            </strong>
+          </div>
+
+          <div>
+            <span className="ls-board-heading">BOWLER</span>
+            <strong>
+              {currentBowler
+                ? `${currentBowler.name} ${currentBowler.wickets}/${currentBowler.runs}`
+                : 'Details unavailable'}
+            </strong>
+          </div>
+
+        </div>
+
+        <div className="ls-board-footer">
+          <span>{match.tournament}</span>
+          <span>{match.format} · {match.venue}</span>
+        </div>
+
+        <div className="ls-board-match-summary">
+          {match.result}
+        </div>
+
+      </div>
+    </div>
+  )
+}
 
 function MatchCard({ match, onViewDetails }) {
   const isLive = match.status === 'live'
@@ -409,46 +750,63 @@ function LiveScores() {
     (match) => match.status === 'completed'
   ).length
 
+  const liveMatch = matches.find(
+  (match) => match.status === 'live'
+)
+
   return (
     <div className="ls-page">
       <Navbar />
 
       <main>
-        <section className="ls-hero">
-          <div className="ls-hero-glow" />
+        
+<section className="ls-hero">
+  <div className="ls-hero-glow" />
 
-          <div className="ls-container ls-hero-content">
-            <span className="ls-kicker">BCCUC MATCH CENTRE</span>
+  <div className="ls-container ls-hero-content">
 
-            <h1>
-              Every match.
-              <br />
-              <span>Every moment.</span>
-            </h1>
+    <div className="ls-hero-copy">
 
-            <p>
-              Follow the action, track match scores and stay connected
-              with every game in the BCCUC cricket community.
-            </p>
+      <span className="ls-kicker">
+        BCCUC MATCH CENTRE
+      </span>
 
-            <div className="ls-hero-stats">
-              <div>
-                <strong>{liveCount}</strong>
-                <span>Live matches</span>
-              </div>
+      <h1>
+        Every match.
+        <br />
+        <span>Every moment.</span>
+      </h1>
 
-              <div>
-                <strong>{upcomingCount}</strong>
-                <span>Upcoming</span>
-              </div>
+      <p>
+        Follow the action, track match scores and stay connected
+        with every game in the BCCUC cricket community.
+      </p>
 
-              <div>
-                <strong>{completedCount}</strong>
-                <span>Completed</span>
-              </div>
-            </div>
-          </div>
-        </section>
+      <div className="ls-hero-stats">
+
+        <div>
+          <strong>{liveCount}</strong>
+          <span>Live matches</span>
+        </div>
+
+        <div>
+          <strong>{upcomingCount}</strong>
+          <span>Upcoming</span>
+        </div>
+
+        <div>
+          <strong>{completedCount}</strong>
+          <span>Completed</span>
+        </div>
+
+      </div>
+
+    </div>
+
+    <LiveScoreboard match={liveMatch} />
+
+  </div>
+</section>
 
         <section className="ls-container ls-content">
           <div className="ls-section-heading">
