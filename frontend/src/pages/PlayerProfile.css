@@ -1,22 +1,20 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap');
-
 .pp-page {
-  --night: #0a1530;
-  --night-2: #13224a;
-  --chalk: #f6f7f4;
-  --white: #fff;
-  --red: #e63946;
-  --red-dark: #c42533;
-  --green: #1d5c3a;
-  --flood: #fff3cf;
-  --line: #dde1dc;
-  --muted: #5b6673;
+  --night: var(--bccuc-night);
+  --night-2: var(--bccuc-night-2);
+  --chalk: var(--bccuc-chalk);
+  --white: var(--bccuc-white);
+  --red: var(--bccuc-red);
+  --red-dark: var(--bccuc-red-dark);
+  --green: var(--bccuc-green);
+  --flood: var(--bccuc-flood);
+  --line: var(--bccuc-line);
+  --muted: var(--bccuc-muted);
 
   min-height: 100vh;
   overflow-x: hidden;
   background: var(--chalk);
   color: var(--night);
-  font-family: 'Figtree', system-ui, sans-serif;
+  font-family: var(--bccuc-font-body);
   line-height: 1.6;
 }
 
@@ -35,7 +33,7 @@
 .pp-page h2,
 .pp-page h3 {
   margin: 0;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--bccuc-font-display);
   line-height: 1.04;
 }
 
@@ -58,64 +56,7 @@
   margin: 0 auto;
 }
 
-/* Navigation */
-
-.pp-nav {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  min-height: 76px;
-  padding: 14px 6%;
-  background: var(--night);
-  color: #fff;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.pp-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-  color: #fff;
-  font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-}
-
-.pp-brand .lp-brand-mark {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-}
-
-.pp-nav-links {
-  display: flex;
-  align-items: center;
-  gap: 30px;
-  color: #c3cde6;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.pp-nav-links a {
-  transition: color 0.2s ease;
-}
-
-.pp-nav-links a:hover,
-.pp-nav-links a.is-active {
-  color: #fff;
-}
-
-.pp-nav-links a.is-active {
-  text-decoration: underline;
-  text-decoration-color: var(--red);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 8px;
-}
+/* Shared navigation is provided by components/Navbar. */
 
 /* Buttons */
 
@@ -171,7 +112,11 @@
   position: relative;
   overflow: hidden;
   padding: 38px 0 76px;
-  background: linear-gradient(180deg, var(--night) 0%, var(--night-2) 100%);
+  background: linear-gradient(
+    180deg,
+    var(--night) 0%,
+    var(--night-2) 100%
+  );
   color: #fff;
 }
 
@@ -223,7 +168,7 @@
   border-radius: 28px;
   background: linear-gradient(145deg, #2a7248, #1d5c3a);
   color: #fff;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--bccuc-font-display);
   font-size: 38px;
   font-weight: 800;
   box-shadow: 0 20px 45px -25px #000;
@@ -382,7 +327,7 @@
 .pp-stat-card > strong {
   margin: 13px 0 5px;
   color: var(--night);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--bccuc-font-display);
   font-size: clamp(28px, 3vw, 38px);
   font-weight: 800;
   letter-spacing: -1.5px;
@@ -455,7 +400,7 @@
 .pp-feature-stat strong {
   margin: 15px 0 4px;
   color: var(--flood);
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--bccuc-font-display);
   font-size: clamp(64px, 9vw, 100px);
   font-weight: 800;
   letter-spacing: -5px;
@@ -576,31 +521,7 @@
   margin-top: 44px;
 }
 
-/* Footer */
-
-.pp-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 18px;
-  padding: 34px 6%;
-  background: var(--night);
-  color: #9fb0d4;
-  font-size: 13px;
-}
-
-.pp-footer .pp-brand {
-  color: #fff;
-}
-
-.pp-footer p {
-  color: #c3cde6;
-}
-
-.pp-footer > span {
-  font-size: 11px;
-}
+/* Shared footer is provided by components/Footer. */
 
 /* Not found */
 
@@ -641,17 +562,6 @@
 /* Responsive */
 
 @media (max-width: 900px) {
-  .pp-nav {
-    flex-wrap: wrap;
-  }
-
-  .pp-nav-links {
-    order: 3;
-    width: 100%;
-    justify-content: center;
-    gap: 24px;
-  }
-
   .pp-overview-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -664,24 +574,6 @@
 @media (max-width: 650px) {
   .pp-container {
     width: calc(100% - 36px);
-  }
-
-  .pp-nav {
-    gap: 14px;
-    padding: 15px 5%;
-  }
-
-  .pp-nav-links {
-    justify-content: flex-start;
-    overflow-x: auto;
-    gap: 22px;
-    padding: 7px 0;
-    white-space: nowrap;
-  }
-
-  .pp-nav-links a {
-    flex: 0 0 auto;
-    font-size: 13px;
   }
 
   .pp-hero {
@@ -753,12 +645,6 @@
   .pp-toggle button {
     flex: 1;
   }
-
-  .pp-footer {
-    align-items: flex-start;
-    flex-direction: column;
-    padding: 30px 5%;
-  }
 }
 
 @media (max-width: 420px) {
@@ -816,6 +702,8 @@
     transition: none !important;
   }
 }
+
+/* Player role icons */
 
 .pp-player-name {
   display: flex;
@@ -875,7 +763,6 @@
     height: 18px;
   }
 }
-
 
 /* Right-side cricket equipment display */
 

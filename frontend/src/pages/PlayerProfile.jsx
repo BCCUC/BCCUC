@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import './PlayerProfile.css'
+import Navbar from '../components/Navbar'
+import Footer from '../components/Footer'
 
 const players = [
   {
@@ -218,7 +220,10 @@ function RoleIcons({ role }) {
   if (!icons.length) return null
 
   return (
-    <span className="pp-role-icons" aria-label={`${role} equipment`}>
+    <span
+      className="pp-role-icons"
+      aria-label={`${role} equipment`}
+    >
       {icons.map((type) => (
         <span
           key={type}
@@ -264,17 +269,13 @@ function PlayerProfile() {
   if (!player) {
     return (
       <div className="pp-page pp-not-found">
-        <header className="pp-nav">
-          <Link to="/" className="pp-brand">
-            <span className="lp-brand-mark" aria-hidden="true" />
-            BCCUC
-          </Link>
-        </header>
+        <Navbar />
 
         <main className="pp-not-found-content">
           <span className="pp-kicker">PLAYER DIRECTORY</span>
           <h1>Player not found.</h1>
           <p>We couldn't find a player matching this profile.</p>
+
           <Link to="/player-stats" className="lp-btn lp-btn-red">
             Browse player statistics
           </Link>
@@ -294,25 +295,7 @@ function PlayerProfile() {
 
   return (
     <div className="pp-page">
-      <header className="pp-nav">
-        <Link to="/" className="pp-brand">
-          <span className="lp-brand-mark" aria-hidden="true" />
-          BCCUC
-        </Link>
-
-        <nav className="pp-nav-links" aria-label="Main navigation">
-          <Link to="/">Home</Link>
-          <Link to="/player-stats" className="is-active">
-            Player stats
-          </Link>
-          <Link to="/live-scores">Live scores</Link>
-          <Link to="/tournaments">Tournaments</Link>
-        </nav>
-
-        <Link to="/register" className="lp-btn lp-btn-red lp-btn-sm">
-          Become a member
-        </Link>
-      </header>
+      <Navbar />
 
       <main>
         <section className="pp-hero">
@@ -330,9 +313,9 @@ function PlayerProfile() {
                 <span className="pp-kicker">PLAYER PROFILE</span>
 
                 <h1 className="pp-player-name">
-  {player.fullName}
-  <span className="pp-name-period">.</span>
-</h1>
+                  {player.fullName}
+                  <span className="pp-name-period">.</span>
+                </h1>
 
                 <p>
                   {player.team} <i /> {player.role}
@@ -345,15 +328,15 @@ function PlayerProfile() {
               </div>
 
               <div className="pp-hero-right">
-  <div className="pp-equipment-display">
-    <RoleIcons role={player.role} />
-  </div>
+                <div className="pp-equipment-display">
+                  <RoleIcons role={player.role} />
+                </div>
 
-  <div className="pp-player-number">
-    <span>PLAYER RECORD</span>
-    <strong>{player.id.toUpperCase()}</strong>
-  </div>
-</div>
+                <div className="pp-player-number">
+                  <span>PLAYER RECORD</span>
+                  <strong>{player.id.toUpperCase()}</strong>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -364,7 +347,10 @@ function PlayerProfile() {
               <span className="pp-kicker">SEASON OVERVIEW</span>
               <h2>Numbers tell the story.</h2>
             </div>
-            <span className="pp-season">{player.season} season</span>
+
+            <span className="pp-season">
+              {player.season} season
+            </span>
           </div>
 
           <div className="pp-overview-grid">
@@ -373,16 +359,19 @@ function PlayerProfile() {
               value={player.batting.matches}
               note="Appearances"
             />
+
             <StatCard
               label="Total runs"
               value={player.batting.runs.toLocaleString('en-IN')}
               note="Runs scored"
             />
+
             <StatCard
               label="Batting average"
               value={player.batting.average}
               note="Runs per dismissal"
             />
+
             <StatCard
               label="Wickets"
               value={player.bowling.wickets}
@@ -393,7 +382,9 @@ function PlayerProfile() {
           <section className="pp-performance">
             <div className="pp-section-heading pp-performance-heading">
               <div>
-                <span className="pp-kicker">PERFORMANCE BREAKDOWN</span>
+                <span className="pp-kicker">
+                  PERFORMANCE BREAKDOWN
+                </span>
                 <h2>On the field.</h2>
               </div>
 
@@ -428,9 +419,11 @@ function PlayerProfile() {
               <div className="pp-detail-grid">
                 <article className="pp-feature-stat">
                   <span>Total runs</span>
+
                   <strong>
                     {player.batting.runs.toLocaleString('en-IN')}
                   </strong>
+
                   <small>Runs this season</small>
                 </article>
 
@@ -439,18 +432,22 @@ function PlayerProfile() {
                     <span>Highest score</span>
                     <strong>{player.batting.highest}</strong>
                   </div>
+
                   <div>
                     <span>Batting average</span>
                     <strong>{player.batting.average}</strong>
                   </div>
+
                   <div>
                     <span>Strike rate</span>
                     <strong>{player.batting.strikeRate}</strong>
                   </div>
+
                   <div>
                     <span>Half-centuries</span>
                     <strong>{player.batting.fifties}</strong>
                   </div>
+
                   <div>
                     <span>Centuries</span>
                     <strong>{player.batting.hundreds}</strong>
@@ -461,7 +458,9 @@ function PlayerProfile() {
               <div className="pp-detail-grid">
                 <article className="pp-feature-stat">
                   <span>Total wickets</span>
+
                   <strong>{player.bowling.wickets}</strong>
+
                   <small>Wickets this season</small>
                 </article>
 
@@ -470,14 +469,17 @@ function PlayerProfile() {
                     <span>Best bowling</span>
                     <strong>{player.bowling.best}</strong>
                   </div>
+
                   <div>
                     <span>Economy rate</span>
                     <strong>{player.bowling.economy}</strong>
                   </div>
+
                   <div>
                     <span>Bowling average</span>
                     <strong>{player.bowling.average}</strong>
                   </div>
+
                   <div>
                     <span>Matches played</span>
                     <strong>{player.batting.matches}</strong>
@@ -493,6 +495,7 @@ function PlayerProfile() {
                 <span className="pp-kicker">MATCH HISTORY</span>
                 <h2>Recent performances.</h2>
               </div>
+
               <span className="pp-sample-tag">Sample data</span>
             </div>
 
@@ -530,7 +533,10 @@ function PlayerProfile() {
           </section>
 
           <div className="pp-bottom-actions">
-            <Link to="/player-stats" className="lp-btn pp-btn-outline">
+            <Link
+              to="/player-stats"
+              className="lp-btn pp-btn-outline"
+            >
               ← All player statistics
             </Link>
 
@@ -541,15 +547,7 @@ function PlayerProfile() {
         </section>
       </main>
 
-      <footer className="pp-footer">
-        <Link to="/" className="pp-brand">
-          <span className="lp-brand-mark" aria-hidden="true" />
-          BCCUC
-        </Link>
-
-        <p>Cricket. Statistics. Competition.</p>
-        <span>© {new Date().getFullYear()} BCCUC. All rights reserved.</span>
-      </footer>
+      <Footer />
     </div>
   )
 }

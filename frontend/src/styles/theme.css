@@ -1,0 +1,32 @@
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --bccuc-night: #0a1530;
+  --bccuc-night-2: #13224a;
+
+  --bccuc-chalk: #f6f7f4;
+  --bccuc-white: #fff;
+
+  --bccuc-red: #e63946;
+  --bccuc-red-dark: #c42533;
+
+  --bccuc-green: #1d5c3a;
+  --bccuc-flood: #fff3cf;
+
+  --bccuc-line: #dde1dc;
+  --bccuc-muted: #5b6673;
+
+  --bccuc-font-display: 'Bricolage Grotesque', sans-serif;
+  --bccuc-font-body: 'Figtree', system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bccuc-chalk);
+  color: var(--bccuc-night);
+  font-family: var(--bccuc-font-body);
+}
