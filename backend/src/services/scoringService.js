@@ -380,26 +380,24 @@ const finalizeRegularMatchResult = async (
   const previousMatchState = previousResultQuery.rows[0];
 
   let winnerTeamId = null;
-  let resultType = "tie";
-  let resultMethod = "regular";
-  let resultDescription = "Match tied; Super Over required";
-  let matchStatus = "in_progress";
-  let completed = false;
+  let resultType = "win";
+  const resultMethod = "regular";
+  let resultDescription = "";
 
   if (secondRuns > firstRuns) {
     winnerTeamId = secondInnings.batting_team_id;
-    resultType = "win";
     resultDescription =
       `${secondWickets < 10 ? 10 - secondWickets : 0} wickets`;
-    matchStatus = "completed";
-    completed = true;
-  } else if (firstRuns > secondRuns) {
+  } else {
+    // The first batting team wins when scores are level
+    // or when the chasing team scores fewer runs.
     winnerTeamId = firstInnings.batting_team_id;
-    resultType = "win";
     resultDescription = `${firstRuns - secondRuns} runs`;
-    matchStatus = "completed";
-    completed = true;
   }
+
+  const matchStatus = "completed";
+  const completed = true;
+
 
   const updatedMatchQuery = await client.query(
     `
@@ -472,7 +470,7 @@ const finalizeRegularMatchResult = async (
 
   return {
     completed,
-    tied: !completed,
+    tied: false,
     winnerTeamId,
     resultType,
     resultMethod,
