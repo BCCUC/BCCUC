@@ -307,7 +307,7 @@ const withTransaction = async (callback) => {
 
 const finalizeRegularMatchResult = async (
   client,
-  { matchId, inningsNumber }
+  { matchId, inningsNumber, actorMemberId, actorLabel }
 ) => {
   // The first innings cannot determine the match result.
   if (Number(inningsNumber) !== 2) {
@@ -401,7 +401,7 @@ const finalizeRegularMatchResult = async (
     completed = true;
   }
 
-  await client.query(
+  const updatedMatchQuery = await client.query(
     `
       UPDATE matches
       SET
@@ -421,6 +421,15 @@ const finalizeRegularMatchResult = async (
         END,
         updated_at = NOW()
       WHERE id = $1
+        RETURNING
+        status,
+        winner_team_id,
+        result_type,
+        result_method,
+        result_description,
+        result_explanation,
+        result_declared_at,
+        completed_at
     `,
     [
       matchId,
@@ -430,6 +439,34 @@ const finalizeRegularMatchResult = async (
       resultMethod,
       resultDescription,
       completed,
+    ]
+  );
+
+  await client.query(
+    `
+      INSERT INTO score_audit_logs (
+        match_id,
+        actor_member_id,
+        actor_label,
+        action,
+        entity_type,
+        entity_id,
+        old_data,
+        new_data
+      )
+      VALUES (
+        $1, $2, $3, $4,
+        'match', $5, $6::jsonb, $7::jsonb
+      )
+    `,
+    [
+      matchId,
+      actorMemberId,
+      actorLabel,
+      completed ? "complete_match" : "declare_result",
+      matchId,
+      JSON.stringify(previousMatchState),
+      JSON.stringify(updatedMatchQuery.rows[0]),
     ]
   );
 
@@ -1354,9 +1391,11 @@ const recordDelivery = async ({
       current.innings_type === "regular" &&
       Number(current.innings_number) === 2
     ) {
-      matchResult = await finalizeRegularMatchResult(client, {
+        matchResult = await finalizeRegularMatchResult(client, {
         matchId: current.match_id,
         inningsNumber: current.innings_number,
+        actorMemberId,
+        actorLabel,
       });
     }
 
@@ -2350,9 +2389,11 @@ const completeInnings = async ({
       current.innings_type === "regular" &&
       Number(current.innings_number) === 2
     ) {
-      matchResult = await finalizeRegularMatchResult(client, {
+        matchResult = await finalizeRegularMatchResult(client, {
         matchId: current.match_id,
         inningsNumber: current.innings_number,
+        actorMemberId,
+        actorLabel,
       });
     }
 
