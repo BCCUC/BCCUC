@@ -20,6 +20,7 @@ Module._load = function (request, parent, isMain) {
 const {
   validateDeliveryInput,
   withTransaction,
+  startInnings,
 } = require("../services/scoringService");
 
 // Restore normal module loading.
@@ -302,6 +303,99 @@ test("rejects battersCrossed for a non-run-out dismissal", () => {
   );
 });
 
+// START INNINGS VALIDATION
+
+const validInnings = () => ({
+  matchId: "match-1",
+  inningsType: "regular",
+  inningsNumber: 1,
+  battingTeamId: "team-1",
+  bowlingTeamId: "team-2",
+  strikerId: "player-1",
+  nonStrikerId: "player-2",
+  bowlerId: "player-3",
+});
+
+test("rejects missing match ID", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      matchId: "",
+    }),
+    /Match ID/
+  );
+});
+
+test("rejects identical batting and bowling teams", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      bowlingTeamId: "team-1",
+    }),
+    /teams must be different/
+  );
+});
+
+test("rejects identical opening batters", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      nonStrikerId: "player-1",
+    }),
+    /three different players/
+  );
+});
+
+test("rejects bowler who is also an opening batter", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      bowlerId: "player-1",
+    }),
+    /three different players/
+  );
+});
+
+test("rejects unsupported innings type", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      inningsType: "invalid",
+    }),
+    /Invalid innings type/
+  );
+});
+
+test("rejects innings number other than 1 or 2", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      inningsNumber: 3,
+    }),
+    /Innings number must be 1 or 2/
+  );
+});
+
+test("rejects Super Over number on regular innings", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      superOverNumber: 1,
+    }),
+    /regular innings cannot have a Super Over number/
+  );
+});
+
+test("rejects Super Over without a valid Super Over number", async () => {
+  await assert.rejects(
+    startInnings({
+      ...validInnings(),
+      inningsType: "super_over",
+    }),
+    /valid Super Over number is required/
+  );
+});
+
 test("accepts a valid incoming batter ID", () => {
   const result = validateDeliveryInput({
     ...validDelivery(),
@@ -313,6 +407,127 @@ test("accepts a valid incoming batter ID", () => {
   assert.equal(result.incomingBatterId, "striker-3");
 });
 
+// START INNINGS DATABASE MOCK
+
+const createInningsMock = ({
+  matchStatus = "scheduled",
+  matchExists = true,
+  oversPerInnings = 20,
+  teams = [{ team_id: "team-1" }, { team_id: "team-2" }],
+  existingInnings = [],
+  players = [
+    { team_id: "team-1", player_id: "player-1" },
+    { team_id: "team-1", player_id: "player-2" },
+    { team_id: "team-2", player_id: "player-3" },
+  ],
+} = {}) => {
+  const queries = [];
+
+  const client = {
+    query: async (sql, params = []) => {
+      const normalizedSql = sql.replace(/\s+/g, " ").trim();
+      queries.push({ sql: normalizedSql, params });
+
+      if (normalizedSql === "BEGIN" || normalizedSql === "COMMIT" ||
+          normalizedSql === "ROLLBACK") {
+        return { rows: [], rowCount: 0 };
+      }
+
+      if (normalizedSql.includes("FROM matches m")) {
+      return {
+    rows: matchExists
+      ? [{
+          id: "match-1",
+          status: matchStatus,
+          batting_first_team_id: null,
+          overs_per_innings: oversPerInnings,
+        }]
+      : [],
+    rowCount: matchExists ? 1 : 0,
+  };
+}
+
+      if (normalizedSql.includes("FROM match_teams")) {
+        return { rows: teams, rowCount: teams.length };
+      }
+
+      if (normalizedSql.includes("FROM innings")) {
+        return {
+          rows: existingInnings,
+          rowCount: existingInnings.length,
+        };
+      }
+
+      if (normalizedSql.includes("FROM match_players")) {
+        return { rows: players, rowCount: players.length };
+      }
+
+      if (normalizedSql.includes("INSERT INTO innings (")) {
+        return {
+          rows: [{ id: "innings-1", match_id: "match-1" }],
+          rowCount: 1,
+        };
+      }
+
+      return { rows: [], rowCount: 1 };
+    },
+    release: () => {},
+  };
+
+  fakePool.connect = async () => client;
+
+  return { queries };
+};
+
+test("starts a regular first innings and records its initial state", async () => {
+  const { queries } = createInningsMock();
+
+  const result = await startInnings(validInnings());
+
+  assert.equal(result.innings.id, "innings-1");
+  assert.equal(result.state.strikerId, "player-1");
+  assert.equal(result.state.nonStrikerId, "player-2");
+  assert.equal(result.state.currentBowlerId, "player-3");
+  assert.equal(result.state.nextBattingPosition, 3);
+  assert.equal(result.state.lastEventNumber, 1);
+  assert.equal(result.oversLimit, 20);
+
+  assert.ok(
+    queries.some((query) =>
+      query.sql.includes("INSERT INTO innings_state")
+    )
+  );
+
+  assert.ok(
+    queries.some((query) =>
+      query.sql.includes("INSERT INTO match_player_stats")
+    )
+  );
+
+  assert.ok(
+    queries.some((query) =>
+      query.sql.includes("INSERT INTO innings_events")
+    )
+  );
+
+  assert.ok(
+    queries.some((query) =>
+      query.sql.includes("UPDATE matches")
+    )
+  );
+});
+
+test("starts a Super Over with a one-over limit", async () => {
+  createInningsMock();
+
+  const result = await startInnings({
+    ...validInnings(),
+    inningsType: "super_over",
+    superOverNumber: 1,
+  });
+
+  assert.equal(result.oversLimit, 1);
+});
 
 // DATABASE TRANSACTIONS
 
