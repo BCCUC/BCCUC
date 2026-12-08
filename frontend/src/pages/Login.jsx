@@ -1,31 +1,48 @@
 
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { useAuth } from '../context/useAuth'
 import './Login.css'
 
 function Login() {
   const [form, setForm] = useState({
-    name: '',
+    loginName: '',
     password: '',
   })
 
   const [message, setMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+
+  const { login } = useAuth()
+  const navigate = useNavigate()
 
   const handleChange = (event) => {
     const { name, value } = event.target
-    setForm((current) => ({ ...current, [name]: value }))
+
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+    }))
+
     setMessage('')
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    setMessage('')
+    setIsSubmitting(true)
 
-    setMessage(
-      'Login is not connected yet. Once backend authentication is implemented, approved members will be able to sign in using their name and administrator-provided password.'
-    )
+    try {
+      await login(form.loginName.trim(), form.password)
+      navigate('/dashboard', { replace: true })
+    } catch (error) {
+      setMessage(error.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -46,22 +63,24 @@ function Login() {
           <h1>Member sign in</h1>
 
           <p className="login-description">
-            Sign in using your name and the password provided by the
+            Sign in using your login name and the password provided by the
             BCCUC administrator.
           </p>
 
-          <form className="login-form" onSubmit={handleSubmit}>
-
+          <form
+            className="auth-form login-form"
+            onSubmit={handleSubmit}
+          >
             {/* NAME FIELD */}
-            <div className="login-field">
+            <div className="auth-field login-field">
               <label htmlFor="loginName">Your name</label>
 
               <input
                 id="loginName"
-                name="name"
+                name="loginName"
                 type="text"
-                placeholder="Enter your registered name"
-                value={form.name}
+                placeholder="Enter your assigned login name"
+                value={form.loginName}
                 onChange={handleChange}
                 autoComplete="username"
                 required
@@ -69,7 +88,7 @@ function Login() {
             </div>
 
             {/* PASSWORD FIELD */}
-            <div className="login-field">
+            <div className="auth-field login-field">
               <label htmlFor="loginPassword">Password</label>
 
               <div className="login-password-wrapper">
@@ -130,17 +149,20 @@ function Login() {
 
             {/* MESSAGE */}
             {message && (
-              <p className="login-message" role="status">
+              <p className="login-message" role="alert">
                 {message}
               </p>
             )}
 
             {/* SIGN IN */}
-            <button className="login-submit" type="submit">
-              Sign In
-              <span>→</span>
+            <button
+              className="auth-submit login-submit"
+              type="submit"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Signing in...' : 'Sign In'}
+              {!isSubmitting && <span>→</span>}
             </button>
-
           </form>
 
           <div className="login-divider">

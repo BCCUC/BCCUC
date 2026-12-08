@@ -118,7 +118,10 @@ function useCountUp(target, start) {
       '(prefers-reduced-motion: reduce)'
     ).matches
 
-    if (reduce) return setV(target)
+    if (reduce) {
+  raf = requestAnimationFrame(() => setV(target))
+  return () => cancelAnimationFrame(raf)
+}
 
     let raf
     const t0 = performance.now()
