@@ -4,6 +4,8 @@ const {
   recordDelivery,
   getLiveMatches,
   getMatchScorecard,
+  getPlayerOfMatchRecommendations,
+  selectPlayerOfMatch,
   changeBowler: changeBowlerService,
   changeBatter: changeBatterService,
   swapEnds: swapEndsService,
@@ -85,6 +87,57 @@ const getPublicMatchScorecard = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: scorecard,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Public: retrieve Player of the Match recommendations.
+const getPublicPlayerOfMatchRecommendations = async (
+  req,
+  res,
+  next
+) => {
+  try {
+    const result = await getPlayerOfMatchRecommendations(
+      req.params.matchId
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Approved members: manually select or replace Player of the Match.
+const selectMatchPlayerOfMatch = async (req, res, next) => {
+  try {
+    const result = await selectPlayerOfMatch({
+      matchId: req.params.matchId,
+      playerId: req.body.playerId,
+      selectionNotes: req.body.selectionNotes,
+      ...getActorDetails(req),
+    });
+
+    const io = req.app.get("io");
+
+    if (io) {
+      io.emit("score:update", {
+        action: "select_award",
+        matchId: req.params.matchId,
+        result,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Player of the Match selected successfully.",
+      data: result,
     });
   } catch (error) {
     return handleScoringError(error, res, next);
@@ -289,4 +342,6 @@ module.exports = {
   completeInnings,
   getPublicLiveMatches,
   getPublicMatchScorecard,
+  getPublicPlayerOfMatchRecommendations,
+  selectMatchPlayerOfMatch,
 };
