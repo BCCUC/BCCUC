@@ -874,6 +874,387 @@ const getInningsState = async (inningsId) => {
   };
 };
 
+const getLiveMatches = async () => {
+  const result = await pool.query(`
+    SELECT
+      m.id AS match_id,
+      m.match_number,
+      m.match_stage,
+      m.match_type,
+      m.scheduled_at,
+      m.venue,
+      m.status,
+
+      t.id AS tournament_id,
+      t.name AS tournament_name,
+      t.season_name,
+      t.match_format,
+      t.overs_per_innings,
+
+      home_team.id AS home_team_id,
+      home_team.name AS home_team_name,
+      home_team.short_name AS home_team_short_name,
+      home_team.logo_url AS home_team_logo,
+
+      away_team.id AS away_team_id,
+      away_team.name AS away_team_name,
+      away_team.short_name AS away_team_short_name,
+      away_team.logo_url AS away_team_logo,
+
+      score.innings
+
+    FROM matches m
+    JOIN tournaments t
+      ON t.id = m.tournament_id
+
+    LEFT JOIN match_teams home_entry
+      ON home_entry.match_id = m.id
+      AND home_entry.team_role = 'home'
+    LEFT JOIN teams home_team
+      ON home_team.id = home_entry.team_id
+
+    LEFT JOIN match_teams away_entry
+      ON away_entry.match_id = m.id
+      AND away_entry.team_role = 'away'
+    LEFT JOIN teams away_team
+      ON away_team.id = away_entry.team_id
+
+    LEFT JOIN LATERAL (
+      SELECT
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'inningsId', i.id,
+              'inningsNumber', i.innings_number,
+              'battingTeamId', i.batting_team_id,
+              'battingTeamName', batting_team.name,
+              'bowlingTeamId', i.bowling_team_id,
+              'bowlingTeamName', bowling_team.name,
+              'runs', i.total_runs,
+              'wickets', i.wickets,
+              'legalBalls', i.legal_balls,
+              'overs', i.legal_balls / 6,
+              'balls', i.legal_balls % 6,
+              'oversLimit', t.overs_per_innings,
+              'byes', i.byes,
+              'legByes', i.leg_byes,
+              'wides', i.wides,
+              'noBalls', i.no_balls,
+              'penaltyRuns', i.penalty_runs,
+              'isCompleted', i.is_completed
+            )
+            ORDER BY i.innings_number
+          ),
+          '[]'::json
+        ) AS innings
+      FROM innings i
+      LEFT JOIN teams batting_team
+        ON batting_team.id = i.batting_team_id
+      LEFT JOIN teams bowling_team
+        ON bowling_team.id = i.bowling_team_id
+      WHERE i.match_id = m.id
+        AND i.innings_type = 'regular'
+    ) score ON TRUE
+
+    WHERE m.status = 'in_progress'
+
+    ORDER BY
+      m.scheduled_at ASC NULLS LAST,
+      m.match_number ASC
+  `);
+
+  return result.rows;
+};
+
+const getMatchScorecard = async (matchId) => {
+  validateId(matchId, "Match ID");
+
+  const matchResult = await pool.query(
+    `
+      SELECT
+        m.id AS match_id,
+        m.match_number,
+        m.match_stage,
+        m.match_type,
+        m.scheduled_at,
+        m.venue,
+        m.status,
+        m.toss_winner_team_id,
+        m.toss_decision,
+        m.batting_first_team_id,
+        m.winner_team_id,
+        m.result_type,
+        m.result_method,
+        m.result_description,
+        m.result_explanation,
+        m.completed_at,
+
+        t.id AS tournament_id,
+        t.name AS tournament_name,
+        t.season_name,
+        t.match_format,
+        t.overs_per_innings,
+
+        (
+          SELECT json_build_object(
+            'id', tm.id,
+            'name', tm.name,
+            'shortName', tm.short_name,
+            'logoUrl', tm.logo_url
+          )
+          FROM match_teams mt
+          JOIN teams tm ON tm.id = mt.team_id
+          WHERE mt.match_id = m.id
+            AND mt.team_role = 'home'
+        ) AS home_team,
+
+        (
+          SELECT json_build_object(
+            'id', tm.id,
+            'name', tm.name,
+            'shortName', tm.short_name,
+            'logoUrl', tm.logo_url
+          )
+          FROM match_teams mt
+          JOIN teams tm ON tm.id = mt.team_id
+          WHERE mt.match_id = m.id
+            AND mt.team_role = 'away'
+        ) AS away_team
+
+      FROM matches m
+      JOIN tournaments t ON t.id = m.tournament_id
+      WHERE m.id = $1
+    `,
+    [matchId]
+  );
+
+  if (matchResult.rowCount === 0) {
+    throw new Error("Match was not found.");
+  }
+
+  const match = matchResult.rows[0];
+
+  const squadResult = await pool.query(
+    `
+      SELECT
+        mp.team_id,
+        p.id AS player_id,
+        p.full_name,
+        p.display_name,
+        p.role,
+        p.jersey_number,
+        mp.is_captain,
+        mp.is_wicketkeeper
+      FROM match_players mp
+      JOIN players p ON p.id = mp.player_id
+      WHERE mp.match_id = $1
+      ORDER BY mp.team_id, p.full_name
+    `,
+    [matchId]
+  );
+
+  const inningsResult = await pool.query(
+    `
+      SELECT
+        i.*,
+        batting_team.name AS batting_team_name,
+        bowling_team.name AS bowling_team_name
+      FROM innings i
+      JOIN teams batting_team ON batting_team.id = i.batting_team_id
+      JOIN teams bowling_team ON bowling_team.id = i.bowling_team_id
+      WHERE i.match_id = $1
+        AND i.innings_type = 'regular'
+      ORDER BY i.innings_number
+    `,
+    [matchId]
+  );
+
+  const innings = [];
+
+  for (const row of inningsResult.rows) {
+    const battingResult = await pool.query(
+      `
+        SELECT
+          p.id AS player_id,
+          p.full_name,
+          p.display_name,
+          p.role,
+          p.jersey_number,
+          s.batting_position,
+          s.runs_scored,
+          s.balls_faced,
+          s.fours,
+          s.sixes,
+          s.dismissal_type,
+          s.dismissed_by_bowler_id,
+          bowler.full_name AS dismissed_by_name,
+          s.fielder_id,
+          fielder.full_name AS fielder_name
+        FROM match_player_stats s
+        JOIN players p ON p.id = s.player_id
+        LEFT JOIN players bowler
+          ON bowler.id = s.dismissed_by_bowler_id
+        LEFT JOIN players fielder
+          ON fielder.id = s.fielder_id
+        WHERE s.innings_id = $1
+          AND s.did_bat = TRUE
+        ORDER BY s.batting_position NULLS LAST, p.full_name
+      `,
+      [row.id]
+    );
+
+    const bowlingResult = await pool.query(
+      `
+        SELECT
+          p.id AS player_id,
+          p.full_name,
+          p.display_name,
+          p.role,
+          p.jersey_number,
+          s.bowling_order,
+          s.bowling_legal_balls,
+          s.maidens,
+          s.runs_conceded,
+          s.wickets_taken
+        FROM match_player_stats s
+        JOIN players p ON p.id = s.player_id
+        WHERE s.innings_id = $1
+          AND s.did_bowl = TRUE
+        ORDER BY s.bowling_order NULLS LAST, p.full_name
+      `,
+      [row.id]
+    );
+
+    const fallOfWicketsResult = await pool.query(
+      `
+        WITH active_deliveries AS (
+          SELECT
+            d.*,
+            SUM(d.total_runs) OVER (
+              ORDER BY d.delivery_number
+              ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+            ) AS team_score
+          FROM deliveries d
+          JOIN innings_events e
+            ON e.delivery_id = d.id
+            AND e.event_type = 'delivery'
+            AND e.undone_at IS NULL
+          WHERE d.innings_id = $1
+        ),
+        wicket_events AS (
+          SELECT
+            ROW_NUMBER() OVER (
+              ORDER BY delivery_number
+            ) AS wicket_number,
+            team_score,
+            dismissed_player_id,
+            over_number,
+            ball_in_over,
+            delivery_number
+          FROM active_deliveries
+          WHERE dismissal_type IS NOT NULL
+            AND dismissed_player_id IS NOT NULL
+        )
+        SELECT
+          w.wicket_number,
+          w.team_score,
+          w.over_number,
+          w.ball_in_over,
+          p.id AS player_id,
+          p.full_name,
+          p.display_name
+        FROM wicket_events w
+        JOIN players p ON p.id = w.dismissed_player_id
+        ORDER BY w.wicket_number
+      `,
+      [row.id]
+    );
+
+    const legalBalls = Number(row.legal_balls);
+    const totalRuns = Number(row.total_runs);
+
+    innings.push({
+      inningsId: row.id,
+      inningsNumber: row.innings_number,
+      battingTeamId: row.batting_team_id,
+      battingTeamName: row.batting_team_name,
+      bowlingTeamId: row.bowling_team_id,
+      bowlingTeamName: row.bowling_team_name,
+
+      score: {
+        runs: totalRuns,
+        wickets: Number(row.wickets),
+        legalBalls,
+        overs: `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`,
+        oversLimit: match.overs_per_innings,
+        runRate: legalBalls > 0
+          ? Number((totalRuns / (legalBalls / 6)).toFixed(2))
+          : 0,
+      },
+
+      extras: {
+        byes: Number(row.byes),
+        legByes: Number(row.leg_byes),
+        wides: Number(row.wides),
+        noBalls: Number(row.no_balls),
+        penaltyRuns: Number(row.penalty_runs),
+        total:
+          Number(row.byes) +
+          Number(row.leg_byes) +
+          Number(row.wides) +
+          Number(row.no_balls) +
+          Number(row.penalty_runs),
+      },
+
+      isCompleted: row.is_completed,
+      batting: battingResult.rows.map((player) => ({
+        ...player,
+        runs_scored: Number(player.runs_scored),
+        balls_faced: Number(player.balls_faced),
+        fours: Number(player.fours),
+        sixes: Number(player.sixes),
+        strikeRate: Number(player.balls_faced) > 0
+          ? Number(
+              (
+                (Number(player.runs_scored) /
+                  Number(player.balls_faced)) *
+                100
+              ).toFixed(2)
+            )
+          : 0,
+      })),
+
+      bowling: bowlingResult.rows.map((player) => {
+        const balls = Number(player.bowling_legal_balls);
+
+        return {
+          ...player,
+          bowling_legal_balls: balls,
+          overs: `${Math.floor(balls / 6)}.${balls % 6}`,
+          maidens: Number(player.maidens),
+          runs_conceded: Number(player.runs_conceded),
+          wickets_taken: Number(player.wickets_taken),
+          economy: balls > 0
+            ? Number(
+                (
+                  Number(player.runs_conceded) /
+                  (balls / 6)
+                ).toFixed(2)
+              )
+            : 0,
+        };
+      }),
+
+      fallOfWickets: fallOfWicketsResult.rows,
+    });
+  }
+
+  return {
+    match,
+    squads: squadResult.rows,
+    innings,
+  };
+};
 
 const BOWLER_CREDITED_DISMISSALS = new Set([
   "bowled",
@@ -3020,6 +3401,8 @@ module.exports = {
   withTransaction,
   startInnings,
   getInningsState,
+  getLiveMatches,
+  getMatchScorecard,
   recordDelivery,
   changeBowler,
   changeBatter,

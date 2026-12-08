@@ -2,6 +2,8 @@ const {
   startInnings: startInningsService,
   getInningsState,
   recordDelivery,
+  getLiveMatches,
+  getMatchScorecard,
   changeBowler: changeBowlerService,
   changeBatter: changeBatterService,
   swapEnds: swapEndsService,
@@ -54,6 +56,35 @@ const getPublicInningsState = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: state,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Public: retrieve all currently live matches.
+const getPublicLiveMatches = async (req, res, next) => {
+  try {
+    const matches = await getLiveMatches();
+
+    return res.status(200).json({
+      success: true,
+      count: matches.length,
+      data: matches,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Public: retrieve a match and its complete scorecard.
+const getPublicMatchScorecard = async (req, res, next) => {
+  try {
+    const scorecard = await getMatchScorecard(req.params.matchId);
+
+    return res.status(200).json({
+      success: true,
+      data: scorecard,
     });
   } catch (error) {
     return handleScoringError(error, res, next);
@@ -256,4 +287,6 @@ module.exports = {
   swapEnds,
   undoLastScoringEvent,
   completeInnings,
+  getPublicLiveMatches,
+  getPublicMatchScorecard,
 };

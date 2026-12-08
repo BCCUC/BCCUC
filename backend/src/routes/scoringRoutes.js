@@ -9,6 +9,8 @@ const {
   swapEnds,
   undoLastScoringEvent,
   completeInnings,
+  getPublicLiveMatches,
+  getPublicMatchScorecard,
 } = require("../controllers/scoringController");
 
 const { requireAuth } = require("../middleware/authMiddleware");
@@ -19,6 +21,18 @@ const router = express.Router();
 router.get(
   "/innings/:inningsId",
   getPublicInningsState
+);
+
+// Public: retrieve all currently live matches.
+router.get(
+  "/live",
+  getPublicLiveMatches
+);
+
+// Public: retrieve a match and its full scorecard.
+router.get(
+  "/matches/:matchId",
+  getPublicMatchScorecard
 );
 
 // Approved members only: scoring operations.
