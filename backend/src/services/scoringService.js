@@ -295,6 +295,155 @@ const withTransaction = async (callback) => {
   }
 };
 
+/*
+|--------------------------------------------------------------------------
+| Regular match result helper
+|--------------------------------------------------------------------------
+|
+| Calculates the result after the second regular innings is completed.
+| A tied match remains in progress for a Super Over.
+|
+*/
+
+const finalizeRegularMatchResult = async (
+  client,
+  { matchId, inningsNumber }
+) => {
+  // The first innings cannot determine the match result.
+  if (Number(inningsNumber) !== 2) {
+    return null;
+  }
+
+  // Read both regular innings after the latest scoring update.
+  const inningsResult = await client.query(
+    `
+      SELECT
+        innings_number,
+        batting_team_id,
+        bowling_team_id,
+        total_runs,
+        wickets,
+        is_completed
+      FROM innings
+      WHERE match_id = $1
+        AND innings_type = 'regular'
+      ORDER BY innings_number
+      FOR UPDATE
+    `,
+    [matchId]
+  );
+
+  const firstInnings = inningsResult.rows.find(
+    (row) => Number(row.innings_number) === 1
+  );
+
+  const secondInnings = inningsResult.rows.find(
+    (row) => Number(row.innings_number) === 2
+  );
+
+  if (
+    !firstInnings ||
+    !secondInnings ||
+    !firstInnings.is_completed ||
+    !secondInnings.is_completed
+  ) {
+    return null;
+  }
+
+  const firstRuns = Number(firstInnings.total_runs);
+  const secondRuns = Number(secondInnings.total_runs);
+  const secondWickets = Number(secondInnings.wickets);
+
+  // Preserve the previous result so a later undo can restore it.
+  const previousResultQuery = await client.query(
+    `
+      SELECT
+        status,
+        winner_team_id,
+        result_type,
+        result_method,
+        result_description,
+        result_explanation,
+        result_declared_at,
+        completed_at
+      FROM matches
+      WHERE id = $1
+      FOR UPDATE
+    `,
+    [matchId]
+  );
+
+  if (previousResultQuery.rowCount !== 1) {
+    throw new Error("Match not found while calculating its result.");
+  }
+
+  const previousMatchState = previousResultQuery.rows[0];
+
+  let winnerTeamId = null;
+  let resultType = "tie";
+  let resultMethod = "regular";
+  let resultDescription = "Match tied; Super Over required";
+  let matchStatus = "in_progress";
+  let completed = false;
+
+  if (secondRuns > firstRuns) {
+    winnerTeamId = secondInnings.batting_team_id;
+    resultType = "win";
+    resultDescription =
+      `${secondWickets < 10 ? 10 - secondWickets : 0} wickets`;
+    matchStatus = "completed";
+    completed = true;
+  } else if (firstRuns > secondRuns) {
+    winnerTeamId = firstInnings.batting_team_id;
+    resultType = "win";
+    resultDescription = `${firstRuns - secondRuns} runs`;
+    matchStatus = "completed";
+    completed = true;
+  }
+
+  await client.query(
+    `
+      UPDATE matches
+      SET
+        status = $2,
+        winner_team_id = $3,
+        result_type = $4,
+        result_method = $5,
+        result_description = $6,
+        result_explanation = NULL,
+        result_declared_at = CASE
+          WHEN $7 THEN NOW()
+          ELSE NULL
+        END,
+        completed_at = CASE
+          WHEN $7 THEN NOW()
+          ELSE NULL
+        END,
+        updated_at = NOW()
+      WHERE id = $1
+    `,
+    [
+      matchId,
+      matchStatus,
+      winnerTeamId,
+      resultType,
+      resultMethod,
+      resultDescription,
+      completed,
+    ]
+  );
+
+  return {
+    completed,
+    tied: !completed,
+    winnerTeamId,
+    resultType,
+    resultMethod,
+    resultDescription,
+    previousMatchState,
+  };
+};
+
 const startInnings = async ({
   matchId,
   inningsType = "regular",
@@ -1197,6 +1346,20 @@ const recordDelivery = async ({
       ]
     );
 
+        // Calculate the regular match result when the second innings ends.
+    let matchResult = null;
+
+    if (
+      completed &&
+      current.innings_type === "regular" &&
+      Number(current.innings_number) === 2
+    ) {
+      matchResult = await finalizeRegularMatchResult(client, {
+        matchId: current.match_id,
+        inningsNumber: current.innings_number,
+      });
+    }
+
     // Calculate the batter positions after running.
     let nextStrikerId = strikerId;
     let nextNonStrikerId = nonStrikerId;
@@ -1373,6 +1536,7 @@ DO UPDATE SET
       overCompleted,
       inningsCompleted: completed,
       targetReached,
+      matchResult,
     };
 
     await client.query(
@@ -1445,6 +1609,7 @@ DO UPDATE SET
       overCompleted,
       inningsCompleted: completed,
       targetReached,
+      matchResult,
     };
   });
 };
@@ -2111,6 +2276,8 @@ const completeInnings = async ({
         SELECT
           i.id AS innings_id,
           i.match_id,
+          i.innings_type,
+          i.innings_number,
           i.total_runs,
           i.wickets,
           i.legal_balls,
@@ -2176,6 +2343,19 @@ const completeInnings = async ({
       [inningsId]
     );
 
+        // Calculate the regular match result after manual completion.
+    let matchResult = null;
+
+    if (
+      current.innings_type === "regular" &&
+      Number(current.innings_number) === 2
+    ) {
+      matchResult = await finalizeRegularMatchResult(client, {
+        matchId: current.match_id,
+        inningsNumber: current.innings_number,
+      });
+    }
+
     await client.query(
       `
         UPDATE innings_state
@@ -2192,6 +2372,7 @@ const completeInnings = async ({
     const payload = {
       reason: completionReason,
       completionType: "manual",
+      matchResult,
     };
 
     await client.query(
@@ -2303,10 +2484,6 @@ const undoLastEvent = async ({
 
     const current = stateResult.rows[0];
 
-    if (current.match_status !== "in_progress") {
-      throw new Error("Only an in-progress match can be undone.");
-    }
-
     // Find the latest event that has not already been undone.
     const eventResult = await client.query(
       `
@@ -2327,6 +2504,23 @@ const undoLastEvent = async ({
     }
 
     const event = eventResult.rows[0];
+
+        const eventPayload =
+      typeof event.payload === "string"
+        ? JSON.parse(event.payload)
+        : event.payload;
+
+    const previousMatchState =
+      eventPayload?.matchResult?.previousMatchState || null;
+
+    // A completed match can only be undone when this event
+    // automatically produced the result being reversed.
+    if (
+      current.match_status !== "in_progress" &&
+      !previousMatchState
+    ) {
+      throw new Error("Only an in-progress match can be undone.");
+    }
 
     if (
   ![
@@ -2628,6 +2822,37 @@ WHERE d.innings_id = $1
       );
     }
 
+        // Restore the previous match result when this event calculated one.
+    if (previousMatchState) {
+      await client.query(
+        `
+          UPDATE matches
+          SET
+            status = $2,
+            winner_team_id = $3,
+            result_type = $4,
+            result_method = $5,
+            result_description = $6,
+            result_explanation = $7,
+            result_declared_at = $8,
+            completed_at = $9,
+            updated_at = NOW()
+          WHERE id = $1
+        `,
+        [
+          current.match_id,
+          previousMatchState.status,
+          previousMatchState.winner_team_id,
+          previousMatchState.result_type,
+          previousMatchState.result_method,
+          previousMatchState.result_description,
+          previousMatchState.result_explanation,
+          previousMatchState.result_declared_at,
+          previousMatchState.completed_at,
+        ]
+      );
+    }
+
     // Restore the exact state saved before the original event.
     await client.query(
       `
@@ -2652,10 +2877,11 @@ WHERE d.innings_id = $1
     );
 
     // Record a new undo event. Never delete the original event.
-    const undoPayload = {
+        const undoPayload = {
       undoneEventId: event.id,
       undoneEventNumber: Number(event.event_number),
       undoneEventType: event.event_type,
+      restoredMatchState: previousMatchState,
     };
 
     await client.query(
@@ -2726,6 +2952,8 @@ WHERE d.innings_id = $1
       undoneEventId: event.id,
       undoneEventNumber: Number(event.event_number),
       undoneEventType: event.event_type,
+      matchResultRestored: Boolean(previousMatchState),
+      restoredMatchState: previousMatchState,
       state: {
         strikerId: beforeState.strikerId,
         nonStrikerId: beforeState.nonStrikerId,
