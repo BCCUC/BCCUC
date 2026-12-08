@@ -2083,6 +2083,182 @@ const swapEnds = async ({
   });
 };
 
+const completeInnings = async ({
+  inningsId,
+  reason,
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(inningsId, "Innings ID");
+
+  if (actorMemberId !== null) {
+    validateId(actorMemberId, "Actor member ID");
+  }
+
+  if (typeof reason !== "string" || !reason.trim()) {
+    throw new Error("A reason for completing the innings is required.");
+  }
+
+  const completionReason = reason.trim();
+
+  if (completionReason.length > 250) {
+    throw new Error("The completion reason cannot exceed 250 characters.");
+  }
+
+  return withTransaction(async (client) => {
+    const stateResult = await client.query(
+      `
+        SELECT
+          i.id AS innings_id,
+          i.match_id,
+          i.total_runs,
+          i.wickets,
+          i.legal_balls,
+          i.is_completed,
+          s.striker_id,
+          s.non_striker_id,
+          s.current_bowler_id,
+          s.next_batting_position,
+          s.last_event_number,
+          m.status AS match_status
+        FROM innings i
+        JOIN innings_state s ON s.innings_id = i.id
+        JOIN matches m ON m.id = i.match_id
+        WHERE i.id = $1
+        FOR UPDATE OF i, s, m
+      `,
+      [inningsId]
+    );
+
+    if (stateResult.rowCount !== 1) {
+      throw new Error("Innings not found.");
+    }
+
+    const current = stateResult.rows[0];
+
+    if (current.is_completed) {
+      throw new Error("This innings has already been completed.");
+    }
+
+    if (current.match_status !== "in_progress") {
+      throw new Error("Only an active match can have its innings completed.");
+    }
+
+    const eventNumber = Number(current.last_event_number) + 1;
+
+    const beforeState = {
+      strikerId: current.striker_id,
+      nonStrikerId: current.non_striker_id,
+      currentBowlerId: current.current_bowler_id,
+      nextBattingPosition: Number(current.next_batting_position),
+      totalRuns: Number(current.total_runs),
+      wickets: Number(current.wickets),
+      legalBalls: Number(current.legal_balls),
+      isCompleted: false,
+    };
+
+    const afterState = {
+      ...beforeState,
+      strikerId: null,
+      nonStrikerId: null,
+      isCompleted: true,
+    };
+
+    await client.query(
+      `
+        UPDATE innings
+        SET
+          is_completed = TRUE,
+          completed_at = NOW(),
+          updated_at = NOW()
+        WHERE id = $1
+      `,
+      [inningsId]
+    );
+
+    await client.query(
+      `
+        UPDATE innings_state
+        SET
+          striker_id = NULL,
+          non_striker_id = NULL,
+          last_event_number = $2,
+          updated_at = NOW()
+        WHERE innings_id = $1
+      `,
+      [inningsId, eventNumber]
+    );
+
+    const payload = {
+      reason: completionReason,
+      completionType: "manual",
+    };
+
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id
+        )
+        VALUES ($1, $2, 'complete_innings', $3::jsonb, $4::jsonb, $5::jsonb, $6)
+      `,
+      [
+        inningsId,
+        eventNumber,
+        JSON.stringify(payload),
+        JSON.stringify(beforeState),
+        JSON.stringify(afterState),
+        actorMemberId,
+      ]
+    );
+
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data,
+          reason
+        )
+        VALUES (
+          $1, $2, $3, 'complete_innings',
+          'innings', $4, $5::jsonb, $6::jsonb, $7
+        )
+      `,
+      [
+        current.match_id,
+        actorMemberId,
+        actorLabel,
+        inningsId,
+        JSON.stringify(beforeState),
+        JSON.stringify({
+          ...payload,
+          afterState,
+        }),
+        completionReason,
+      ]
+    );
+
+    return {
+      inningsId,
+      completed: true,
+      reason: completionReason,
+      state: afterState,
+      eventNumber,
+    };
+  });
+};
+
 const undoLastEvent = async ({
   inningsId,
   actorMemberId = null,
@@ -2153,7 +2329,13 @@ const undoLastEvent = async ({
     const event = eventResult.rows[0];
 
     if (
-  !["delivery", "change_bowler", "change_batter", "swap_ends"].includes(
+  ![
+  "delivery",
+  "change_bowler",
+  "change_batter",
+  "swap_ends",
+  "complete_innings",
+].includes(
     event.event_type
   )
 ) {
@@ -2420,6 +2602,20 @@ WHERE d.innings_id = $1
         );
       }
 
+            if (event.event_type === "complete_innings") {
+        await client.query(
+          `
+            UPDATE innings
+            SET
+              is_completed = FALSE,
+              completed_at = NULL,
+              updated_at = NOW()
+            WHERE id = $1
+          `,
+          [inningsId]
+        );
+      }
+
       await client.query(
         `
           UPDATE innings_events
@@ -2561,5 +2757,6 @@ module.exports = {
   changeBowler,
   changeBatter,
   swapEnds,
+  completeInnings,
   undoLastEvent,
 };

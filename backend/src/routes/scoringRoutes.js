@@ -8,6 +8,7 @@ const {
   changeBatter,
   swapEnds,
   undoLastScoringEvent,
+  completeInnings,
 } = require("../controllers/scoringController");
 
 const { requireAuth } = require("../middleware/authMiddleware");
@@ -49,6 +50,12 @@ router.post(
   "/innings/:inningsId/swap-ends",
   requireAuth,
   swapEnds
+);
+
+router.post(
+  "/innings/:inningsId/complete",
+  requireAuth,
+  completeInnings
 );
 
 router.post(
