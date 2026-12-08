@@ -42,3 +42,83 @@ button {
   background: #b7f36b;
   color: #0b100e;
 }
+
+
+/* =====================================
+   GLOBAL RESPONSIVE WIDTH FIX
+===================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  text-align: left;
+}
+
+/* Prevent page wrappers from becoming narrow */
+
+.login-page,
+.register-page {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Prevent oversized elements */
+
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+/* Mobile viewport */
+
+@media (max-width: 700px) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-width: 320px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .login-page,
+  .register-page {
+    width: 100%;
+    min-width: 0;
+  }
+}

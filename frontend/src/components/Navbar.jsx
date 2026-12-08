@@ -3,6 +3,8 @@ import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import './Navbar.css'
 
+import './Navbar.css'
+
 function Navbar() {
   const { member, isAuthenticated, logout } = useAuth()
   const navigate = useNavigate()
@@ -13,7 +15,8 @@ function Navbar() {
 
   const navLinks = [
     { label: 'Home', path: '/', end: true },
-    { label: 'Player Stats', path: '/player-stats' },
+    { label: 'Players', path: '/players' },
+    { label: 'Rankings', path: '/rankings' },
     { label: 'Live Scores', path: '/live-scores' },
     { label: 'Tournaments', path: '/tournaments' },
   ]
