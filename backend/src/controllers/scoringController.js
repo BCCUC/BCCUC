@@ -3,6 +3,7 @@ const {
   getInningsState,
   recordDelivery,
   changeBowler: changeBowlerService,
+  undoLastEvent: undoLastEventService,
 } = require("../services/scoringService");
 
 const getActorDetails = (req) => ({
@@ -137,9 +138,31 @@ const changeBowler = async (req, res, next) => {
   }
 };
 
+const undoLastScoringEvent = async (req, res, next) => {
+  try {
+    const inningsId = req.params.inningsId;
+
+    const result = await undoLastEventService({
+      inningsId,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(req, "undo_score_event", inningsId, result);
+
+    return res.status(200).json({
+      success: true,
+      message: "Last scoring event undone successfully.",
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
 module.exports = {
   getPublicInningsState,
   startInnings,
   addDelivery,
   changeBowler,
+  undoLastScoringEvent,
 };
