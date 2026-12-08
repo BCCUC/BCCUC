@@ -2,13 +2,17 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 
 import LandingPage from './pages/LandingPage'
 import PlayerStats from './pages/PlayerStats'
-import PlayerProfile from './pages/PlayerProfile'
 import LiveScores from './pages/LiveScores'
 import Tournaments from './pages/Tournaments'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import ScoreEntry from './pages/ScoreEntry'
+
+import Players from './pages/Players'
+import Rankings from './pages/Rankings'
+import PlayerProfile from './pages/PlayerProfile'
+
 
 function App() {
   return (
@@ -23,6 +27,9 @@ function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/dashboard/live-scoring" element={<ScoreEntry />} />
+        <Route path="/players" element={<Players />} />
+        <Route path="/rankings" element={<Rankings />} />
+        <Route path="/player-stats/:id" element={<PlayerProfile />} />
       </Routes>
     </BrowserRouter>
   )

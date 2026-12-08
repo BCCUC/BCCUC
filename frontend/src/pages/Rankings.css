@@ -1,0 +1,873 @@
+
+/* =========================================
+   BCCUC - UCPL RANKINGS PAGE
+========================================= */
+
+.rankings-page {
+  --rank-night: var(--bccuc-night, #0b1731);
+  --rank-night-2: var(--bccuc-night-2, #14264a);
+  --rank-chalk: var(--bccuc-chalk, #f6f7f3);
+  --rank-white: var(--bccuc-white, #ffffff);
+  --rank-red: var(--bccuc-red, #ed4655);
+  --rank-green: var(--bccuc-green, #287448);
+  --rank-line: var(--bccuc-line, #e3e7df);
+  --rank-muted: var(--bccuc-muted, #7c8793);
+
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: var(--rank-chalk);
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-body, inherit);
+  line-height: 1.6;
+}
+
+.rankings-page *,
+.rankings-page *::before,
+.rankings-page *::after {
+  box-sizing: border-box;
+}
+
+.rankings-page a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.rankings-page button,
+.rankings-page select {
+  font: inherit;
+}
+
+.rankings-page button {
+  cursor: pointer;
+}
+
+.rankings-page :focus-visible {
+  outline: 3px solid var(--rank-red);
+  outline-offset: 3px;
+}
+
+.rankings-page h1,
+.rankings-page h2,
+.rankings-page h3,
+.rankings-page p {
+  margin-top: 0;
+}
+
+.pp-container {
+  width: min(1160px, calc(100% - 48px));
+  margin: 0 auto;
+}
+
+/* =========================================
+   SHARED SECTION LABELS
+========================================= */
+
+.pp-kicker {
+  display: block;
+  color: var(--rank-red);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.8px;
+}
+
+.pp-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+
+.pp-section-heading h2 {
+  margin: 10px 0 0;
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: clamp(30px, 4vw, 43px);
+  font-weight: 800;
+  letter-spacing: -1.5px;
+  line-height: 1.1;
+}
+
+.pp-season {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #e8eddf;
+  color: var(--rank-green);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* =========================================
+   UCPL HERO SECTION
+========================================= */
+
+.ucpl-hero {
+  position: relative;
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 55px 0;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      ellipse at 50% 110%,
+      rgba(54, 111, 205, .48),
+      transparent 65%
+    ),
+    linear-gradient(
+      120deg,
+      #061538 0%,
+      #102b68 48%,
+      #071638 100%
+    );
+  color: #fff;
+}
+
+.ucpl-hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  opacity: .18;
+  background-image:
+    linear-gradient(
+      120deg,
+      transparent 40%,
+      rgba(255,255,255,.12) 41%,
+      transparent 48%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0,
+      transparent 75px,
+      rgba(255,255,255,.035) 76px,
+      transparent 78px
+    );
+}
+
+.ucpl-hero::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: linear-gradient(
+    90deg,
+    rgba(4, 15, 43, .3),
+    transparent 50%,
+    rgba(4, 15, 43, .3)
+  );
+}
+
+.ucpl-hero-pattern {
+  position: absolute;
+  z-index: -1;
+  top: -200px;
+  left: 50%;
+  width: 650px;
+  height: 650px;
+  border: 35px solid rgba(105, 145, 218, .09);
+  border-radius: 50%;
+  transform: translateX(-50%);
+  box-shadow:
+    0 0 0 35px rgba(105, 145, 218, .035),
+    0 0 0 85px rgba(105, 145, 218, .025);
+  pointer-events: none;
+}
+
+.ucpl-hero-glow {
+  position: absolute;
+  z-index: -1;
+  top: -180px;
+  right: -100px;
+  width: 550px;
+  height: 400px;
+  border-radius: 50%;
+  background: rgba(54, 105, 207, .2);
+  filter: blur(90px);
+  pointer-events: none;
+}
+
+.ucpl-hero-content {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  animation: ucplHeroEntrance .8s ease both;
+}
+
+.ucpl-eyebrow {
+  display: inline-block;
+  margin-bottom: 18px;
+  color: #a9c6ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+
+.ucpl-hero-content h1 {
+  margin: 0;
+  color: #fff;
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: clamp(42px, 7vw, 76px);
+  font-weight: 900;
+  letter-spacing: -2px;
+  line-height: 1.1;
+}
+
+.ucpl-hero-content h1 span {
+  color: #e94352;
+}
+
+.ucpl-hero-line {
+  width: 85px;
+  height: 4px;
+  margin: 22px auto 17px;
+  border-radius: 10px;
+  background: linear-gradient(
+    90deg,
+    #e94352,
+    #f3c66b
+  );
+}
+
+.ucpl-hero-content p {
+  margin: 0;
+  color: #c4d2ed;
+  font-size: 14px;
+  letter-spacing: .3px;
+}
+
+@keyframes ucplHeroEntrance {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* =========================================
+   PLAYER RANKINGS SECTION
+========================================= */
+
+.ranking-lists-section {
+  padding-top: 80px;
+  padding-bottom: 75px;
+}
+
+.ranking-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 25px;
+  margin-bottom: 32px;
+}
+
+.ranking-section-heading h2 {
+  margin: 10px 0 0;
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: clamp(30px, 4vw, 43px);
+  font-weight: 800;
+  letter-spacing: -1.5px;
+  line-height: 1.1;
+}
+
+.ranking-section-heading p {
+  margin: 10px 0 0;
+  color: var(--rank-muted);
+  font-size: 13px;
+}
+
+/* Year selector */
+
+.ranking-year-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ranking-year-wrapper label {
+  color: var(--rank-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.ranking-year-select {
+  min-width: 145px;
+  height: 43px;
+  padding: 0 13px;
+  border: 1px solid var(--rank-line);
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: var(--rank-night);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ranking-year-select:focus-visible {
+  outline: 3px solid var(--rank-red);
+  outline-offset: 3px;
+}
+
+/* =========================================
+   TWO RANKING CARDS
+========================================= */
+
+.ranking-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 22px;
+}
+
+.ranking-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--rank-line);
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 8px 25px -22px rgba(10, 21, 48, .5);
+  transition:
+    box-shadow .25s ease,
+    transform .25s ease;
+}
+
+.ranking-card:hover {
+  box-shadow: 0 15px 35px -25px rgba(10, 21, 48, .45);
+}
+
+.ranking-card-topline {
+  height: 4px;
+  background: #36bf78;
+}
+
+.ranking-card-wickets .ranking-card-topline {
+  background: #26bdb9;
+}
+
+.ranking-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 20px;
+}
+
+.ranking-card-subtitle {
+  color: var(--rank-red);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.ranking-card-header h2 {
+  margin: 7px 0 0;
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -.7px;
+  line-height: 1.2;
+}
+
+.ranking-card-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  border-radius: 14px;
+  background: #f0f3ec;
+  font-size: 23px;
+}
+
+.ranking-card-table-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 19px;
+  background: #eef0eb;
+  color: var(--rank-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .8px;
+}
+
+/* =========================================
+   PLAYER RANKING ROWS
+========================================= */
+
+.ranking-rows {
+  width: 100%;
+}
+
+.ranking-row {
+  display: flex;
+  min-height: 69px;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 18px;
+  border-top: 1px solid #edf0eb;
+  background: #fff;
+  color: var(--rank-night);
+  transition: background .2s ease;
+}
+
+.ranking-row:hover {
+  background: #f7f8f5;
+}
+
+.ranking-position {
+  width: 24px;
+  flex: 0 0 24px;
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-dot {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background: #b7c0b8;
+}
+
+.ranking-avatar {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rank-night);
+  color: #f4d77c;
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ranking-player-info {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ranking-player-info strong {
+  overflow: hidden;
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking-player-info small {
+  overflow: hidden;
+  color: var(--rank-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranking-score {
+  min-width: 48px;
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 16px;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* First-place avatar */
+
+.ranking-row:first-child .ranking-avatar {
+  border: 2px solid #e8c76e;
+  background: #14294b;
+  color: #f4d77c;
+}
+
+/* =========================================
+   FULL RANKINGS BUTTON
+========================================= */
+
+.ranking-full-button {
+  display: flex;
+  width: 100%;
+  min-height: 49px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-top: 1px solid #e9ece8;
+  background: #fff;
+  color: var(--rank-night);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .9px;
+  transition:
+    background .2s ease,
+    color .2s ease;
+  cursor: pointer;
+}
+
+.ranking-full-button:hover {
+  background: var(--rank-night);
+  color: #fff;
+}
+
+.ranking-full-button span {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.ranking-card-footer {
+  padding: 15px;
+  border-top: 1px solid #e9ece8;
+  color: var(--rank-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* Empty state */
+
+.ranking-empty {
+  display: flex;
+  min-height: 130px;
+  align-items: center;
+  justify-content: center;
+  padding: 25px;
+  color: var(--rank-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* =========================================
+   YEAR-WISE CHAMPIONS
+========================================= */
+
+.ranking-champions {
+  padding-bottom: 65px;
+}
+
+.champions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.champion-card {
+  display: flex;
+  min-height: 165px;
+  flex-direction: column;
+  justify-content: center;
+  padding: 25px;
+  border: 1px solid var(--rank-line);
+  border-radius: 17px;
+  background: #fff;
+  transition: transform .2s ease;
+}
+
+.champion-card:hover {
+  transform: translateY(-3px);
+}
+
+.champion-card > span {
+  color: var(--rank-red);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.champion-card > strong {
+  margin: 15px 0;
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.champion-card > small {
+  color: var(--rank-green);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.champions-empty {
+  padding: 45px 25px;
+  border: 1px solid var(--rank-line);
+  border-radius: 17px;
+  background: #fff;
+  text-align: center;
+}
+
+.champions-empty > span {
+  color: var(--rank-red);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.champions-empty h3 {
+  margin: 13px 0;
+  color: var(--rank-night);
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.champions-empty p {
+  margin: 0;
+  color: var(--rank-muted);
+  font-size: 13px;
+}
+
+/* =========================================
+   BOTTOM ACTION
+========================================= */
+
+.rank-bottom-action {
+  display: flex;
+  justify-content: center;
+  padding: 0 24px 65px;
+}
+
+.rank-bottom-action .lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 25px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--rank-red);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  transition:
+    background .2s ease,
+    transform .2s ease;
+}
+
+.rank-bottom-action .lp-btn:hover {
+  background: #c82e40;
+  transform: translateY(-2px);
+}
+
+/* =========================================
+   TABLET RESPONSIVENESS
+========================================= */
+
+@media (max-width: 900px) {
+  .ranking-cards-grid {
+    gap: 16px;
+  }
+
+  .ranking-card-header {
+    padding: 18px 15px;
+  }
+
+  .ranking-row {
+    gap: 8px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .ranking-player-info strong {
+    font-size: 12px;
+  }
+
+  .ranking-score {
+    min-width: 42px;
+    font-size: 14px;
+  }
+
+  .champions-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 650px) {
+  .pp-container {
+    width: calc(100% - 36px);
+  }
+
+  .ucpl-hero {
+    min-height: 225px;
+    padding: 45px 0;
+  }
+
+  .ucpl-hero-content h1 {
+    font-size: clamp(36px, 9vw, 52px);
+    letter-spacing: -1.5px;
+  }
+
+  .ucpl-eyebrow {
+    font-size: 9px;
+    letter-spacing: 2px;
+  }
+
+  .ucpl-hero-content p {
+    font-size: 12px;
+  }
+
+  .ranking-lists-section {
+    padding-top: 60px;
+    padding-bottom: 55px;
+  }
+
+  .ranking-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .ranking-section-heading h2 {
+    font-size: 32px;
+  }
+
+  .ranking-year-wrapper {
+    width: 100%;
+  }
+
+  .ranking-year-select {
+    width: 100%;
+  }
+
+  .ranking-cards-grid {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+
+  .ranking-card-header {
+    padding: 20px;
+  }
+
+  .ranking-card-header h2 {
+    font-size: 23px;
+  }
+
+  .ranking-row {
+    min-height: 67px;
+    padding: 10px 16px;
+  }
+
+  .ranking-position {
+    width: 23px;
+    flex-basis: 23px;
+  }
+
+  .ranking-avatar {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+  }
+
+  .ranking-player-info strong {
+    font-size: 13px;
+  }
+
+  .ranking-score {
+    min-width: 48px;
+    font-size: 16px;
+  }
+
+  .ranking-champions {
+    padding-bottom: 50px;
+  }
+
+  .pp-section-heading h2 {
+    font-size: 30px;
+  }
+}
+
+/* =========================================
+   SMALL MOBILE
+========================================= */
+
+@media (max-width: 380px) {
+  .ucpl-hero {
+    min-height: 205px;
+  }
+
+  .ucpl-hero-content h1 {
+    font-size: 34px;
+  }
+
+  .ranking-card-header {
+    padding: 17px 13px;
+  }
+
+  .ranking-card-header h2 {
+    font-size: 21px;
+  }
+
+  .ranking-row {
+    gap: 7px;
+    padding-right: 11px;
+    padding-left: 11px;
+  }
+
+  .ranking-position {
+    width: 20px;
+    flex-basis: 20px;
+    font-size: 11px;
+  }
+
+  .ranking-avatar {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    font-size: 9px;
+  }
+
+  .ranking-player-info strong {
+    font-size: 11px;
+  }
+
+  .ranking-player-info small {
+    font-size: 9px;
+  }
+
+  .ranking-score {
+    min-width: 40px;
+    font-size: 13px;
+  }
+
+  .champions-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================
+   REDUCED MOTION
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .rankings-page *,
+  .rankings-page *::before,
+  .rankings-page *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
