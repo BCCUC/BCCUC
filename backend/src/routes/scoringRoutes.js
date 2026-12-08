@@ -5,6 +5,7 @@ const {
   startInnings,
   addDelivery,
   changeBowler,
+  undoLastScoringEvent,
 } = require("../controllers/scoringController");
 
 const { requireAuth } = require("../middleware/authMiddleware");
@@ -34,6 +35,12 @@ router.patch(
   "/innings/:inningsId/bowler",
   requireAuth,
   changeBowler
+);
+
+router.post(
+  "/innings/:inningsId/undo",
+  requireAuth,
+  undoLastScoringEvent
 );
 
 module.exports = router;

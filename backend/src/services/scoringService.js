@@ -1644,6 +1644,441 @@ const changeBowler = async ({
   });
 };
 
+const undoLastEvent = async ({
+  inningsId,
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(inningsId, "inningsId");
+
+  return withTransaction(async (client) => {
+    // Lock the innings, current state and match against concurrent scoring.
+    const stateResult = await client.query(
+      `
+        SELECT
+          i.id AS innings_id,
+          i.match_id,
+          i.total_runs,
+          i.wickets,
+          i.legal_balls,
+          i.byes,
+          i.leg_byes,
+          i.wides,
+          i.no_balls,
+          i.penalty_runs,
+          i.is_completed,
+          m.status AS match_status,
+          s.striker_id,
+          s.non_striker_id,
+          s.current_bowler_id,
+          s.next_batting_position,
+          s.last_event_number
+        FROM innings i
+        JOIN matches m ON m.id = i.match_id
+        JOIN innings_state s ON s.innings_id = i.id
+        WHERE i.id = $1
+        FOR UPDATE OF i, m, s
+      `,
+      [inningsId]
+    );
+
+    if (stateResult.rowCount !== 1) {
+      throw new Error("Innings not found.");
+    }
+
+    const current = stateResult.rows[0];
+
+    if (current.match_status !== "in_progress") {
+      throw new Error("Only an in-progress match can be undone.");
+    }
+
+    // Find the latest event that has not already been undone.
+    const eventResult = await client.query(
+      `
+        SELECT *
+        FROM innings_events
+        WHERE innings_id = $1
+          AND event_type <> 'undo'
+          AND undone_at IS NULL
+        ORDER BY event_number DESC
+        LIMIT 1
+        FOR UPDATE
+      `,
+      [inningsId]
+    );
+
+    if (eventResult.rowCount !== 1) {
+      throw new Error("There is no scoring event available to undo.");
+    }
+
+    const event = eventResult.rows[0];
+
+    if (!["delivery", "change_bowler"].includes(event.event_type)) {
+      throw new Error(
+        `Undo is not yet supported for ${event.event_type} events.`
+      );
+    }
+
+    const beforeState = event.before_state;
+    const afterState = event.after_state;
+    const eventNumber = Number(current.last_event_number) + 1;
+
+    if (event.event_type === "delivery") {
+      const deliveryResult = await client.query(
+        `
+          SELECT *
+          FROM deliveries
+          WHERE id = $1
+          FOR UPDATE
+        `,
+        [event.delivery_id]
+      );
+
+      if (deliveryResult.rowCount !== 1) {
+        throw new Error("Delivery record not found.");
+      }
+
+      const delivery = deliveryResult.rows[0];
+
+      const batterRuns = Number(delivery.batter_runs);
+      const byes = Number(delivery.byes);
+      const legByes = Number(delivery.leg_byes);
+      const wides = Number(delivery.wides);
+      const noBalls = Number(delivery.no_balls);
+      const penaltyRuns = Number(delivery.penalty_runs);
+      const totalRuns = Number(delivery.total_runs);
+      const bowlerRunsConceded = Number(
+        delivery.bowler_runs_conceded
+      );
+      const legalBall = delivery.is_legal_delivery ? 1 : 0;
+      const ballFaced = delivery.counts_as_ball_faced ? 1 : 0;
+      const dismissalType = delivery.dismissal_type;
+      const dismissedPlayerId = delivery.dismissed_player_id;
+      const bowlerId = delivery.bowler_id;
+      const strikerId = delivery.striker_id;
+
+      const bowlerWicket =
+        dismissalType !== null &&
+        BOWLER_CREDITED_DISMISSALS.has(dismissalType);
+
+      // Reverse the innings totals and extras.
+      await client.query(
+        `
+          UPDATE innings
+          SET
+            total_runs = total_runs - $2,
+            wickets = wickets - $3,
+            legal_balls = legal_balls - $4,
+            byes = byes - $5,
+            leg_byes = leg_byes - $6,
+            wides = wides - $7,
+            no_balls = no_balls - $8,
+            penalty_runs = penalty_runs - $9,
+            is_completed = FALSE,
+            completed_at = NULL,
+            updated_at = NOW()
+          WHERE id = $1
+        `,
+        [
+          inningsId,
+          totalRuns,
+          dismissalType !== null ? 1 : 0,
+          legalBall,
+          byes,
+          legByes,
+          wides,
+          noBalls,
+          penaltyRuns,
+        ]
+      );
+
+      // Reverse the striker's batting figures.
+      await client.query(
+        `
+          UPDATE match_player_stats
+          SET
+            runs_scored = runs_scored - $3,
+            balls_faced = balls_faced - $4,
+            fours = fours - $5,
+            sixes = sixes - $6,
+            updated_at = NOW()
+          WHERE innings_id = $1
+            AND player_id = $2
+        `,
+        [
+          inningsId,
+          strikerId,
+          batterRuns,
+          ballFaced,
+          batterRuns === 4 ? 1 : 0,
+          batterRuns === 6 ? 1 : 0,
+        ]
+      );
+
+      // Reverse the bowler's figures.
+      await client.query(
+        `
+          UPDATE match_player_stats
+          SET
+            bowling_legal_balls = bowling_legal_balls - $3,
+            runs_conceded = runs_conceded - $4,
+            wickets_taken = wickets_taken - $5,
+            updated_at = NOW()
+          WHERE innings_id = $1
+            AND player_id = $2
+        `,
+        [
+          inningsId,
+          bowlerId,
+          legalBall,
+          bowlerRunsConceded,
+          bowlerWicket ? 1 : 0,
+        ]
+      );
+
+      // Restore the dismissed player's batting status.
+      if (dismissedPlayerId !== null) {
+        await client.query(
+          `
+            UPDATE match_player_stats
+            SET
+              dismissal_type = NULL,
+              dismissed_by_bowler_id = NULL,
+              fielder_id = NULL,
+              updated_at = NOW()
+            WHERE innings_id = $1
+              AND player_id = $2
+          `,
+          [inningsId, dismissedPlayerId]
+        );
+      }
+
+      // The incoming batter was added by the delivery being undone.
+      const payload =
+        typeof event.payload === "string"
+          ? JSON.parse(event.payload)
+          : event.payload;
+
+      if (payload.incomingBatterId) {
+        await client.query(
+          `
+            UPDATE match_player_stats
+            SET
+              did_bat = FALSE,
+              batting_position = NULL,
+              updated_at = NOW()
+            WHERE innings_id = $1
+              AND player_id = $2
+          `,
+          [inningsId, payload.incomingBatterId]
+        );
+      }
+
+      // Remove a maiden credit if this delivery completed a maiden over.
+      if (payload.overCompleted) {
+        const overRunsResult = await client.query(
+          `
+            SELECT COALESCE(SUM(d.bowler_runs_conceded), 0) AS runs_conceded
+FROM deliveries d
+JOIN innings_events e
+  ON e.delivery_id = d.id
+WHERE d.innings_id = $1
+  AND d.over_number = $2
+  AND d.bowler_id = $3
+  AND e.undone_at IS NULL
+          `,
+          [inningsId, delivery.over_number, bowlerId]
+        );
+
+        if (Number(overRunsResult.rows[0].runs_conceded) === 0) {
+          await client.query(
+            `
+              UPDATE match_player_stats
+              SET maidens = maidens - 1,
+                  updated_at = NOW()
+              WHERE innings_id = $1
+                AND player_id = $2
+                AND maidens > 0
+            `,
+            [inningsId, bowlerId]
+          );
+        }
+      }
+
+      // Mark the event undone before checking whether this bowler
+      // still has any active deliveries.
+      await client.query(
+        `
+          UPDATE innings_events
+          SET
+            undone_at = NOW(),
+            undone_by_member_id = $2
+          WHERE id = $1
+        `,
+        [event.id, actorMemberId]
+      );
+
+      const activeBowlerDeliveries = await client.query(
+        `
+          SELECT EXISTS (
+            SELECT 1
+            FROM deliveries d
+            JOIN innings_events e
+              ON e.delivery_id = d.id
+            WHERE d.innings_id = $1
+              AND d.bowler_id = $2
+              AND e.undone_at IS NULL
+          ) AS has_active_deliveries
+        `,
+        [inningsId, bowlerId]
+      );
+
+      if (!activeBowlerDeliveries.rows[0].has_active_deliveries) {
+        await client.query(
+          `
+            UPDATE match_player_stats
+            SET
+              did_bowl = FALSE,
+              bowling_order = NULL,
+              bowling_legal_balls = 0,
+              maidens = 0,
+              runs_conceded = 0,
+              wickets_taken = 0,
+              updated_at = NOW()
+            WHERE innings_id = $1
+              AND player_id = $2
+          `,
+          [inningsId, bowlerId]
+        );
+      }
+    } else {
+      // Undoing a bowler change only requires restoring the old state.
+      await client.query(
+        `
+          UPDATE innings_events
+          SET
+            undone_at = NOW(),
+            undone_by_member_id = $2
+          WHERE id = $1
+        `,
+        [event.id, actorMemberId]
+      );
+    }
+
+    // Restore the exact state saved before the original event.
+    await client.query(
+      `
+        UPDATE innings_state
+        SET
+          striker_id = $2,
+          non_striker_id = $3,
+          current_bowler_id = $4,
+          next_batting_position = $5,
+          last_event_number = $6,
+          updated_at = NOW()
+        WHERE innings_id = $1
+      `,
+      [
+        inningsId,
+        beforeState.strikerId,
+        beforeState.nonStrikerId,
+        beforeState.currentBowlerId,
+        beforeState.nextBattingPosition,
+        eventNumber,
+      ]
+    );
+
+    // Record a new undo event. Never delete the original event.
+    const undoPayload = {
+      undoneEventId: event.id,
+      undoneEventNumber: Number(event.event_number),
+      undoneEventType: event.event_type,
+    };
+
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id,
+          undoes_event_id
+        )
+        VALUES ($1, $2, 'undo', $3::jsonb, $4::jsonb, $5::jsonb, $6, $7)
+      `,
+      [
+        inningsId,
+        eventNumber,
+        JSON.stringify(undoPayload),
+        JSON.stringify({
+          strikerId: current.striker_id,
+          nonStrikerId: current.non_striker_id,
+          currentBowlerId: current.current_bowler_id,
+          nextBattingPosition: Number(current.next_batting_position),
+          totalRuns: Number(current.total_runs),
+          wickets: Number(current.wickets),
+          legalBalls: Number(current.legal_balls),
+        }),
+        JSON.stringify(beforeState),
+        actorMemberId,
+        event.id,
+      ]
+    );
+
+    // Record the undo in the permanent match audit log.
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data,
+          reason
+        )
+        VALUES (
+          $1, $2, $3, 'undo_score_event',
+          'innings', $4, $5::jsonb, $6::jsonb, $7
+        )
+      `,
+      [
+        current.match_id,
+        actorMemberId,
+        actorLabel,
+        inningsId,
+        JSON.stringify(afterState),
+        JSON.stringify(beforeState),
+        `Undo event ${event.event_number} (${event.event_type})`,
+      ]
+    );
+
+    return {
+      inningsId,
+      undoneEventId: event.id,
+      undoneEventNumber: Number(event.event_number),
+      undoneEventType: event.event_type,
+      state: {
+        strikerId: beforeState.strikerId,
+        nonStrikerId: beforeState.nonStrikerId,
+        currentBowlerId: beforeState.currentBowlerId,
+        nextBattingPosition: beforeState.nextBattingPosition,
+        totalRuns: beforeState.totalRuns,
+        wickets: beforeState.wickets,
+        legalBalls: beforeState.legalBalls,
+        overs: Math.floor(beforeState.legalBalls / 6),
+        balls: beforeState.legalBalls % 6,
+      },
+      undoEventNumber: eventNumber,
+    };
+  });
+};
+
 /*
 |--------------------------------------------------------------------------
 | Exports
@@ -1657,4 +2092,5 @@ module.exports = {
   getInningsState,
   recordDelivery,
   changeBowler,
+  undoLastEvent,
 };
