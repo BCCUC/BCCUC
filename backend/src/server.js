@@ -8,6 +8,7 @@ const { Server } = require("socket.io");
 const authRoutes = require("./routes/authRoutes");
 const scoringRoutes = require("./routes/scoringRoutes");
 const playerRoutes = require("./routes/playerRoutes");
+const tournamentRoutes = require("./routes/tournamentRoutes");
 
 const app = express();
 const server = http.createServer(app);
@@ -65,6 +66,9 @@ app.use("/api/scores", scoringRoutes);
 
 // Public player routes
 app.use("/api/players", playerRoutes);
+
+// Public tournament routes
+app.use("/api/tournaments", tournamentRoutes);
 
 // 404 handler
 app.use((req, res) => {
