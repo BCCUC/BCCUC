@@ -5,6 +5,8 @@ const {
   startInnings,
   addDelivery,
   changeBowler,
+  changeBatter,
+  swapEnds,
   undoLastScoringEvent,
 } = require("../controllers/scoringController");
 
@@ -35,6 +37,18 @@ router.patch(
   "/innings/:inningsId/bowler",
   requireAuth,
   changeBowler
+);
+
+router.patch(
+  "/innings/:inningsId/batter",
+  requireAuth,
+  changeBatter
+);
+
+router.post(
+  "/innings/:inningsId/swap-ends",
+  requireAuth,
+  swapEnds
 );
 
 router.post(

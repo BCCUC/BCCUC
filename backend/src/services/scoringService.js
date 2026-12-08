@@ -1237,13 +1237,20 @@ const recordDelivery = async ({
 
       await client.query(
         `
-          INSERT INTO match_player_stats (
-            innings_id,
-            player_id,
-            did_bat,
-            batting_position
-          )
-          VALUES ($1, $2, TRUE, $3)
+          
+INSERT INTO match_player_stats (
+  innings_id,
+  player_id,
+  did_bat,
+  batting_position
+)
+VALUES ($1, $2, TRUE, $3)
+ON CONFLICT (innings_id, player_id)
+DO UPDATE SET
+  did_bat = TRUE,
+  batting_position = EXCLUDED.batting_position,
+  updated_at = NOW()
+
         `,
         [
           inningsId,
@@ -1644,6 +1651,438 @@ const changeBowler = async ({
   });
 };
 
+const changeBatter = async ({
+  inningsId,
+  slot,
+  incomingBatterId,
+  reason = "retired_hurt",
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(inningsId, "Innings ID");
+  validateId(incomingBatterId, "Incoming batter");
+
+  if (!["striker", "non_striker"].includes(slot)) {
+    throw new Error("Slot must be striker or non_striker.");
+  }
+
+  if (reason !== "retired_hurt") {
+    throw new Error("Only retired-hurt replacements are supported.");
+  }
+
+  return withTransaction(async (client) => {
+    const stateResult = await client.query(
+      `
+        SELECT
+          i.id AS innings_id,
+          i.match_id,
+          i.batting_team_id,
+          i.total_runs,
+          i.wickets,
+          i.legal_balls,
+          i.is_completed,
+          s.striker_id,
+          s.non_striker_id,
+          s.current_bowler_id,
+          s.next_batting_position,
+          s.last_event_number,
+          m.status AS match_status
+        FROM innings i
+        JOIN innings_state s ON s.innings_id = i.id
+        JOIN matches m ON m.id = i.match_id
+        WHERE i.id = $1
+        FOR UPDATE OF i, s, m
+      `,
+      [inningsId]
+    );
+
+    if (stateResult.rowCount !== 1) {
+      throw new Error("Innings not found.");
+    }
+
+    const current = stateResult.rows[0];
+
+    if (current.is_completed || current.match_status !== "in_progress") {
+      throw new Error("The innings must be active to change a batter.");
+    }
+
+    const outgoingPlayerId =
+      slot === "striker"
+        ? current.striker_id
+        : current.non_striker_id;
+
+    const otherPlayerId =
+      slot === "striker"
+        ? current.non_striker_id
+        : current.striker_id;
+
+    if (!outgoingPlayerId || !otherPlayerId) {
+      throw new Error("Both batting positions must be occupied.");
+    }
+
+    if (String(incomingBatterId) === String(outgoingPlayerId) ||
+        String(incomingBatterId) === String(otherPlayerId)) {
+      throw new Error("The incoming batter is already at the crease.");
+    }
+
+    const squadResult = await client.query(
+      `
+        SELECT 1
+        FROM match_players
+        WHERE match_id = $1
+          AND team_id = $2
+          AND player_id = $3
+      `,
+      [current.match_id, current.batting_team_id, incomingBatterId]
+    );
+
+    if (squadResult.rowCount !== 1) {
+      throw new Error(
+        "The incoming batter must belong to the batting team's match squad."
+      );
+    }
+
+    // Reconstruct retired-hurt eligibility from active batter-change events.
+    const historyResult = await client.query(
+      `
+        SELECT payload
+        FROM innings_events
+        WHERE innings_id = $1
+          AND event_type = 'change_batter'
+          AND undone_at IS NULL
+        ORDER BY event_number
+      `,
+      [inningsId]
+    );
+
+    const retiredHurtPlayers = new Set();
+
+    for (const row of historyResult.rows) {
+      const payload =
+        typeof row.payload === "string"
+          ? JSON.parse(row.payload)
+          : row.payload;
+
+      if (payload.reason === "retired_hurt") {
+        retiredHurtPlayers.add(String(payload.outgoingPlayerId));
+      }
+
+      retiredHurtPlayers.delete(String(payload.incomingPlayerId));
+    }
+
+    const statsResult = await client.query(
+      `
+        SELECT did_bat, batting_position, dismissal_type
+        FROM match_player_stats
+        WHERE innings_id = $1
+          AND player_id = $2
+        FOR UPDATE
+      `,
+      [inningsId, incomingBatterId]
+    );
+
+    const incomingStats = statsResult.rows[0] || null;
+    const incomingWasPreviouslyBatted =
+      incomingStats?.did_bat === true;
+
+    if (incomingWasPreviouslyBatted) {
+      if (!retiredHurtPlayers.has(String(incomingBatterId))) {
+        throw new Error(
+          "This player is not eligible to return as a retired-hurt batter."
+        );
+      }
+
+      if (incomingStats.dismissal_type !== null) {
+        throw new Error("A dismissed batter cannot return.");
+      }
+    } else if (Number(current.next_batting_position) > 11) {
+      throw new Error("No batting positions remain in this innings.");
+    }
+
+    const eventNumber = Number(current.last_event_number) + 1;
+
+    const beforeState = {
+      strikerId: current.striker_id,
+      nonStrikerId: current.non_striker_id,
+      currentBowlerId: current.current_bowler_id,
+      nextBattingPosition: Number(current.next_batting_position),
+      totalRuns: Number(current.total_runs),
+      wickets: Number(current.wickets),
+      legalBalls: Number(current.legal_balls),
+    };
+
+    const afterState = {
+      ...beforeState,
+      strikerId: slot === "striker"
+        ? incomingBatterId
+        : current.striker_id,
+      nonStrikerId: slot === "non_striker"
+        ? incomingBatterId
+        : current.non_striker_id,
+      nextBattingPosition: incomingWasPreviouslyBatted
+        ? Number(current.next_batting_position)
+        : Number(current.next_batting_position) + 1,
+    };
+
+    if (!incomingWasPreviouslyBatted) {
+      await client.query(
+        `
+          
+INSERT INTO match_player_stats (
+  innings_id,
+  player_id,
+  did_bat,
+  batting_position
+)
+VALUES ($1, $2, TRUE, $3)
+ON CONFLICT (innings_id, player_id)
+DO UPDATE SET
+  did_bat = TRUE,
+  batting_position = EXCLUDED.batting_position,
+  updated_at = NOW()
+
+        `,
+        [
+          inningsId,
+          incomingBatterId,
+          current.next_batting_position,
+        ]
+      );
+    }
+
+    await client.query(
+      `
+        UPDATE innings_state
+        SET
+          striker_id = $2,
+          non_striker_id = $3,
+          next_batting_position = $4,
+          last_event_number = $5,
+          updated_at = NOW()
+        WHERE innings_id = $1
+      `,
+      [
+        inningsId,
+        afterState.strikerId,
+        afterState.nonStrikerId,
+        afterState.nextBattingPosition,
+        eventNumber,
+      ]
+    );
+
+    const payload = {
+      slot,
+      outgoingPlayerId,
+      incomingPlayerId: incomingBatterId,
+      reason,
+      incomingWasPreviouslyBatted,
+    };
+
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id
+        )
+        VALUES ($1, $2, 'change_batter', $3::jsonb, $4::jsonb, $5::jsonb, $6)
+      `,
+      [
+        inningsId,
+        eventNumber,
+        JSON.stringify(payload),
+        JSON.stringify(beforeState),
+        JSON.stringify(afterState),
+        actorMemberId,
+      ]
+    );
+
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data,
+          reason
+        )
+        VALUES (
+          $1, $2, $3, 'change_batter',
+          'innings', $4, $5::jsonb, $6::jsonb, $7
+        )
+      `,
+      [
+        current.match_id,
+        actorMemberId,
+        actorLabel,
+        inningsId,
+        JSON.stringify(beforeState),
+        JSON.stringify({ ...payload, afterState }),
+        reason,
+      ]
+    );
+
+    return {
+      inningsId,
+      ...payload,
+      state: afterState,
+      eventNumber,
+    };
+  });
+};
+
+const swapEnds = async ({
+  inningsId,
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(inningsId, "Innings ID");
+
+  return withTransaction(async (client) => {
+    const stateResult = await client.query(
+      `
+        SELECT
+          i.match_id,
+          i.total_runs,
+          i.wickets,
+          i.legal_balls,
+          i.is_completed,
+          s.striker_id,
+          s.non_striker_id,
+          s.current_bowler_id,
+          s.next_batting_position,
+          s.last_event_number,
+          m.status AS match_status
+        FROM innings i
+        JOIN innings_state s ON s.innings_id = i.id
+        JOIN matches m ON m.id = i.match_id
+        WHERE i.id = $1
+        FOR UPDATE OF i, s, m
+      `,
+      [inningsId]
+    );
+
+    if (stateResult.rowCount !== 1) {
+      throw new Error("Innings not found.");
+    }
+
+    const current = stateResult.rows[0];
+
+    if (current.is_completed || current.match_status !== "in_progress") {
+      throw new Error("The innings must be active to swap ends.");
+    }
+
+    if (!current.striker_id || !current.non_striker_id) {
+      throw new Error("Both batting positions must be occupied.");
+    }
+
+    const eventNumber = Number(current.last_event_number) + 1;
+
+    const beforeState = {
+      strikerId: current.striker_id,
+      nonStrikerId: current.non_striker_id,
+      currentBowlerId: current.current_bowler_id,
+      nextBattingPosition: Number(current.next_batting_position),
+      totalRuns: Number(current.total_runs),
+      wickets: Number(current.wickets),
+      legalBalls: Number(current.legal_balls),
+    };
+
+    const afterState = {
+      ...beforeState,
+      strikerId: current.non_striker_id,
+      nonStrikerId: current.striker_id,
+    };
+
+    await client.query(
+      `
+        UPDATE innings_state
+        SET
+          striker_id = $2,
+          non_striker_id = $3,
+          last_event_number = $4,
+          updated_at = NOW()
+        WHERE innings_id = $1
+      `,
+      [
+        inningsId,
+        afterState.strikerId,
+        afterState.nonStrikerId,
+        eventNumber,
+      ]
+    );
+
+    const payload = {
+      previousStrikerId: current.striker_id,
+      previousNonStrikerId: current.non_striker_id,
+    };
+
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id
+        )
+        VALUES ($1, $2, 'swap_ends', $3::jsonb, $4::jsonb, $5::jsonb, $6)
+      `,
+      [
+        inningsId,
+        eventNumber,
+        JSON.stringify(payload),
+        JSON.stringify(beforeState),
+        JSON.stringify(afterState),
+        actorMemberId,
+      ]
+    );
+
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data
+        )
+        VALUES (
+          $1, $2, $3, 'swap_ends',
+          'innings', $4, $5::jsonb, $6::jsonb
+        )
+      `,
+      [
+        current.match_id,
+        actorMemberId,
+        actorLabel,
+        inningsId,
+        JSON.stringify(beforeState),
+        JSON.stringify(afterState),
+      ]
+    );
+
+    return {
+      inningsId,
+      state: afterState,
+      eventNumber,
+    };
+  });
+};
+
 const undoLastEvent = async ({
   inningsId,
   actorMemberId = null,
@@ -1713,7 +2152,11 @@ const undoLastEvent = async ({
 
     const event = eventResult.rows[0];
 
-    if (!["delivery", "change_bowler"].includes(event.event_type)) {
+    if (
+  !["delivery", "change_bowler", "change_batter", "swap_ends"].includes(
+    event.event_type
+  )
+) {
       throw new Error(
         `Undo is not yet supported for ${event.event_type} events.`
       );
@@ -1951,8 +2394,32 @@ WHERE d.innings_id = $1
           [inningsId, bowlerId]
         );
       }
-    } else {
-      // Undoing a bowler change only requires restoring the old state.
+       } else {
+      const payload =
+        typeof event.payload === "string"
+          ? JSON.parse(event.payload)
+          : event.payload;
+
+      // If this was a new batter, undo their batting registration.
+      // If they were returning from retired hurt, preserve their stats.
+      if (
+        event.event_type === "change_batter" &&
+        !payload.incomingWasPreviouslyBatted
+      ) {
+        await client.query(
+          `
+            UPDATE match_player_stats
+            SET
+              did_bat = FALSE,
+              batting_position = NULL,
+              updated_at = NOW()
+            WHERE innings_id = $1
+              AND player_id = $2
+          `,
+          [inningsId, payload.incomingPlayerId]
+        );
+      }
+
       await client.query(
         `
           UPDATE innings_events
@@ -2092,5 +2559,7 @@ module.exports = {
   getInningsState,
   recordDelivery,
   changeBowler,
+  changeBatter,
+  swapEnds,
   undoLastEvent,
 };
