@@ -3,6 +3,8 @@ const {
   getInningsState,
   recordDelivery,
   changeBowler: changeBowlerService,
+  changeBatter: changeBatterService,
+  swapEnds: swapEndsService,
   undoLastEvent: undoLastEventService,
 } = require("../services/scoringService");
 
@@ -138,6 +140,63 @@ const changeBowler = async (req, res, next) => {
   }
 };
 
+// Approved members: replace a batter (for example, retired hurt).
+const changeBatter = async (req, res, next) => {
+  try {
+    const inningsId = req.params.inningsId;
+
+    const result = await changeBatterService({
+      inningsId,
+      slot: req.body.slot,
+      incomingBatterId: req.body.incomingBatterId,
+      reason: req.body.reason,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(
+      req,
+      "change_batter",
+      inningsId,
+      result
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Batter changed successfully.",
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Approved members: swap striker and non-striker.
+const swapEnds = async (req, res, next) => {
+  try {
+    const inningsId = req.params.inningsId;
+
+    const result = await swapEndsService({
+      inningsId,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(
+      req,
+      "swap_ends",
+      inningsId,
+      result
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Batter ends swapped successfully.",
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
 const undoLastScoringEvent = async (req, res, next) => {
   try {
     const inningsId = req.params.inningsId;
@@ -164,5 +223,7 @@ module.exports = {
   startInnings,
   addDelivery,
   changeBowler,
+  changeBatter,
+  swapEnds,
   undoLastScoringEvent,
 };
