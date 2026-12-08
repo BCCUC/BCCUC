@@ -1034,6 +1034,28 @@ const getMatchScorecard = async (matchId) => {
 
   const match = matchResult.rows[0];
 
+    const awardResult = await pool.query(
+    `
+      SELECT
+        ma.id,
+        ma.award_type,
+        ma.player_id,
+        ma.selection_notes,
+        ma.selected_at,
+        p.full_name,
+        p.display_name,
+        p.role,
+        p.jersey_number
+      FROM match_awards ma
+      JOIN players p ON p.id = ma.player_id
+      WHERE ma.match_id = $1
+        AND ma.award_type = 'player_of_match'
+    `,
+    [matchId]
+  );
+
+  const playerOfMatch = awardResult.rows[0] || null;
+
   const squadResult = await pool.query(
     `
       SELECT
@@ -1249,11 +1271,396 @@ const getMatchScorecard = async (matchId) => {
     });
   }
 
-  return {
+    return {
     match,
     squads: squadResult.rows,
     innings,
+    playerOfMatch,
   };
+};
+
+const getPlayerOfMatchRecommendations = async (matchId) => {
+  validateId(matchId, "Match ID");
+
+  const matchResult = await pool.query(
+    `
+      SELECT id, status
+      FROM matches
+      WHERE id = $1
+    `,
+    [matchId]
+  );
+
+  if (matchResult.rowCount === 0) {
+    throw new Error("Match was not found.");
+  }
+
+  const candidatesResult = await pool.query(
+    `
+      SELECT
+        mp.player_id,
+        mp.team_id,
+        p.full_name,
+        p.display_name,
+        p.role,
+        p.jersey_number,
+
+        COALESCE(
+          SUM(s.runs_scored) FILTER (WHERE s.did_bat = TRUE),
+          0
+        ) AS runs_scored,
+
+        COALESCE(
+          SUM(s.balls_faced) FILTER (WHERE s.did_bat = TRUE),
+          0
+        ) AS balls_faced,
+
+        COALESCE(
+          SUM(s.fours) FILTER (WHERE s.did_bat = TRUE),
+          0
+        ) AS fours,
+
+        COALESCE(
+          SUM(s.sixes) FILTER (WHERE s.did_bat = TRUE),
+          0
+        ) AS sixes,
+
+        COALESCE(
+          SUM(s.bowling_legal_balls) FILTER (WHERE s.did_bowl = TRUE),
+          0
+        ) AS bowling_legal_balls,
+
+        COALESCE(
+          SUM(s.maidens) FILTER (WHERE s.did_bowl = TRUE),
+          0
+        ) AS maidens,
+
+        COALESCE(
+          SUM(s.runs_conceded) FILTER (WHERE s.did_bowl = TRUE),
+          0
+        ) AS runs_conceded,
+
+        COALESCE(
+          SUM(s.wickets_taken) FILTER (WHERE s.did_bowl = TRUE),
+          0
+        ) AS wickets_taken
+
+      FROM match_players mp
+      JOIN players p
+        ON p.id = mp.player_id
+
+      LEFT JOIN innings i
+        ON i.match_id = mp.match_id
+        AND i.innings_type = 'regular'
+
+      LEFT JOIN match_player_stats s
+        ON s.innings_id = i.id
+        AND s.player_id = mp.player_id
+
+      WHERE mp.match_id = $1
+
+      GROUP BY
+        mp.player_id,
+        mp.team_id,
+        p.full_name,
+        p.display_name,
+        p.role,
+        p.jersey_number
+
+      ORDER BY p.full_name
+    `,
+    [matchId]
+  );
+
+  const recommendations = candidatesResult.rows.map((player) => {
+    const runs = Number(player.runs_scored);
+    const ballsFaced = Number(player.balls_faced);
+    const fours = Number(player.fours);
+    const sixes = Number(player.sixes);
+    const bowlingBalls = Number(player.bowling_legal_balls);
+    const maidens = Number(player.maidens);
+    const runsConceded = Number(player.runs_conceded);
+    const wickets = Number(player.wickets_taken);
+
+    const strikeRate = ballsFaced > 0
+      ? Number(((runs / ballsFaced) * 100).toFixed(2))
+      : 0;
+
+    const economy = bowlingBalls > 0
+      ? Number((runsConceded / (bowlingBalls / 6)).toFixed(2))
+      : 0;
+
+    const economyBonus = bowlingBalls >= 6
+      ? Math.max(0, 8 - economy) * 2
+      : 0;
+
+    const strikeRateBonus = ballsFaced >= 5
+      ? Math.max(0, strikeRate - 100) * 0.1
+      : 0;
+
+    const allRoundBonus = runs >= 20 && wickets >= 1
+      ? 10
+      : 0;
+
+    const recommendationScore =
+      runs +
+      fours * 2 +
+      sixes * 3 +
+      wickets * 20 +
+      maidens * 8 +
+      economyBonus +
+      strikeRateBonus +
+      allRoundBonus;
+
+    const reasons = [];
+
+    if (runs > 0) {
+      reasons.push(`Scored ${runs} runs.`);
+    }
+
+    if (ballsFaced > 0 && strikeRate >= 120) {
+      reasons.push(
+        `Strong batting strike rate of ${strikeRate}.`
+      );
+    }
+
+    if (fours > 0 || sixes > 0) {
+      reasons.push(
+        `Hit ${fours} fours and ${sixes} sixes.`
+      );
+    }
+
+    if (wickets > 0) {
+      reasons.push(`Took ${wickets} wicket(s).`);
+    }
+
+    if (bowlingBalls > 0) {
+      reasons.push(
+        `Bowled ${Math.floor(bowlingBalls / 6)}.${bowlingBalls % 6} overs at an economy of ${economy}.`
+      );
+    }
+
+    if (maidens > 0) {
+      reasons.push(`Bowled ${maidens} maiden over(s).`);
+    }
+
+    if (runs >= 20 && wickets >= 1) {
+      reasons.push("Made a valuable all-round contribution.");
+    }
+
+    if (reasons.length === 0) {
+      reasons.push(
+        "Registered for the match; limited statistical contribution so far."
+      );
+    }
+
+    return {
+      playerId: player.player_id,
+      teamId: player.team_id,
+      fullName: player.full_name,
+      displayName: player.display_name,
+      role: player.role,
+      jerseyNumber: player.jersey_number,
+
+      batting: {
+        runs,
+        ballsFaced,
+        fours,
+        sixes,
+        strikeRate,
+      },
+
+      bowling: {
+        legalBalls: bowlingBalls,
+        overs: `${Math.floor(bowlingBalls / 6)}.${bowlingBalls % 6}`,
+        maidens,
+        runsConceded,
+        wickets,
+        economy,
+      },
+
+      recommendationScore: Number(
+        recommendationScore.toFixed(2)
+      ),
+
+      reasons,
+    };
+  });
+
+  recommendations.sort((a, b) =>
+    b.recommendationScore - a.recommendationScore ||
+    b.batting.runs - a.batting.runs ||
+    b.bowling.wickets - a.bowling.wickets ||
+    a.fullName.localeCompare(b.fullName)
+  );
+
+  return {
+    matchId,
+    matchStatus: matchResult.rows[0].status,
+    recommendations: recommendations.slice(0, 3),
+  };
+};
+
+const selectPlayerOfMatch = async ({
+  matchId,
+  playerId,
+  selectionNotes = null,
+  actorMemberId,
+  actorLabel = "Approved member",
+}) => {
+  validateId(matchId, "Match ID");
+  validateId(playerId, "Player ID");
+  validateId(actorMemberId, "Actor member ID");
+
+  if (
+    selectionNotes !== null &&
+    typeof selectionNotes !== "string"
+  ) {
+    throw new Error("Selection notes must be text.");
+  }
+
+  const notes = selectionNotes?.trim() || null;
+
+  if (notes && notes.length > 1000) {
+    throw new Error("Selection notes cannot exceed 1000 characters.");
+  }
+
+  return withTransaction(async (client) => {
+    const matchResult = await client.query(
+      `
+        SELECT id, status
+        FROM matches
+        WHERE id = $1
+        FOR UPDATE
+      `,
+      [matchId]
+    );
+
+    if (matchResult.rowCount === 0) {
+      throw new Error("Match was not found.");
+    }
+
+    if (matchResult.rows[0].status !== "completed") {
+      throw new Error(
+        "Player of the Match can only be selected after the match is completed."
+      );
+    }
+
+    const eligiblePlayerResult = await client.query(
+      `
+        SELECT
+          mp.player_id,
+          mp.team_id,
+          p.full_name,
+          p.display_name,
+          p.role,
+          p.jersey_number
+        FROM match_players mp
+        JOIN players p ON p.id = mp.player_id
+        WHERE mp.match_id = $1
+          AND mp.player_id = $2
+      `,
+      [matchId, playerId]
+    );
+
+    if (eligiblePlayerResult.rowCount === 0) {
+      throw new Error(
+        "The selected player is not registered for this match."
+      );
+    }
+
+    const previousAwardResult = await client.query(
+      `
+        SELECT
+          id,
+          player_id,
+          selection_notes,
+          selected_at
+        FROM match_awards
+        WHERE match_id = $1
+          AND award_type = 'player_of_match'
+        FOR UPDATE
+      `,
+      [matchId]
+    );
+
+    const previousAward = previousAwardResult.rows[0] || null;
+
+    const savedAwardResult = await client.query(
+      `
+        INSERT INTO match_awards (
+          match_id,
+          award_type,
+          player_id,
+          selection_notes,
+          selected_at
+        )
+        VALUES ($1, 'player_of_match', $2, $3, NOW())
+
+        ON CONFLICT (match_id, award_type)
+        DO UPDATE SET
+          player_id = EXCLUDED.player_id,
+          selection_notes = EXCLUDED.selection_notes,
+          selected_at = NOW()
+
+        RETURNING
+          id,
+          match_id,
+          award_type,
+          player_id,
+          selection_notes,
+          selected_at
+      `,
+      [matchId, playerId, notes]
+    );
+
+    const savedAward = savedAwardResult.rows[0];
+    const selectedPlayer = eligiblePlayerResult.rows[0];
+
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data,
+          reason
+        )
+        VALUES (
+          $1,
+          $2,
+          $3,
+          'select_award',
+          'match_award',
+          $4,
+          $5::jsonb,
+          $6::jsonb,
+          $7
+        )
+      `,
+      [
+        matchId,
+        actorMemberId,
+        actorLabel,
+        savedAward.id,
+        JSON.stringify(previousAward),
+        JSON.stringify({
+          ...savedAward,
+          player: selectedPlayer,
+        }),
+        notes,
+      ]
+    );
+
+    return {
+      ...savedAward,
+      player: selectedPlayer,
+    };
+  });
 };
 
 const BOWLER_CREDITED_DISMISSALS = new Set([
@@ -3409,4 +3816,6 @@ module.exports = {
   swapEnds,
   completeInnings,
   undoLastEvent,
+  getPlayerOfMatchRecommendations,
+  selectPlayerOfMatch,
 };

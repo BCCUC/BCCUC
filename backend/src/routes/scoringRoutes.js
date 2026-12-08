@@ -11,6 +11,8 @@ const {
   completeInnings,
   getPublicLiveMatches,
   getPublicMatchScorecard,
+  getPublicPlayerOfMatchRecommendations,
+  selectMatchPlayerOfMatch,
 } = require("../controllers/scoringController");
 
 const { requireAuth } = require("../middleware/authMiddleware");
@@ -27,6 +29,19 @@ router.get(
 router.get(
   "/live",
   getPublicLiveMatches
+);
+
+// Public: retrieve Player of the Match recommendations.
+router.get(
+  "/matches/:matchId/award-recommendations",
+  getPublicPlayerOfMatchRecommendations
+);
+
+// Approved members only: select or replace Player of the Match.
+router.put(
+  "/matches/:matchId/player-of-match",
+  requireAuth,
+  selectMatchPlayerOfMatch
 );
 
 // Public: retrieve a match and its full scorecard.
