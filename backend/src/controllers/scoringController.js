@@ -6,6 +6,7 @@ const {
   changeBatter: changeBatterService,
   swapEnds: swapEndsService,
   undoLastEvent: undoLastEventService,
+  completeInnings: completeInningsService,
 } = require("../services/scoringService");
 
 const getActorDetails = (req) => ({
@@ -197,6 +198,34 @@ const swapEnds = async (req, res, next) => {
   }
 };
 
+// Approved members: manually complete an innings.
+const completeInnings = async (req, res, next) => {
+  try {
+    const inningsId = req.params.inningsId;
+
+    const result = await completeInningsService({
+      inningsId,
+      reason: req.body.reason,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(
+      req,
+      "complete_innings",
+      inningsId,
+      result
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Innings completed successfully.",
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
 const undoLastScoringEvent = async (req, res, next) => {
   try {
     const inningsId = req.params.inningsId;
@@ -226,4 +255,5 @@ module.exports = {
   changeBatter,
   swapEnds,
   undoLastScoringEvent,
+  completeInnings,
 };
