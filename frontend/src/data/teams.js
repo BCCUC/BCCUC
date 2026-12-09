@@ -3,7 +3,7 @@ const teams = [
   {
     id: 'friendship-warriors',
     name: 'Unity Friendship Warriors',
-    logo: '/teams/friendship-warriors.png',
+    logo: '/teams/unity-friendship-warriors.png',
     primary: '#0879D1',
     banner: '#FFE500',
     accent: '#0879D1',
@@ -23,8 +23,7 @@ const teams = [
   {
     id: 'challengers',
     name: 'Unity Challengers',
-    logo: '/teams/challengers.png',
-    primary: '#E87516',
+    logo: '/teams/unity-challengers.png',
     banner: '#F2A52D',
     accent: '#FFD45B',
     text: '#FFFFFF',
@@ -53,7 +52,7 @@ const teams = [
   {
     id: 'gladiators',
     name: 'Unity Gladiators',
-    logo: '/teams/gladiators.png',
+    logo: '/teams/unity-gladiators-transparent.png',
     primary: '#C91D2B',
     banner: '#E31B32',
     accent: '#FFD05B',
