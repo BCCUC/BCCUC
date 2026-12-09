@@ -14,6 +14,7 @@ const {
   getPublicMatchScorecard,
   getPublicPlayerOfMatchRecommendations,
   selectMatchPlayerOfMatch,
+  getPublicBowlerEligibility,
 } = require("../controllers/scoringController");
 
 const { requireAuth } = require("../middleware/authMiddleware");
@@ -99,6 +100,12 @@ router.post(
   "/innings/:inningsId/undo",
   requireAuth,
   undoLastScoringEvent
+);
+
+// Public: retrieve eligible new bowlers for an innings.
+router.get(
+  "/innings/:inningsId/bowler-eligibility",
+  getPublicBowlerEligibility
 );
 
 module.exports = router;
