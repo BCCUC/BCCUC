@@ -5,6 +5,9 @@ const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
 
+const authRoutes = require("./routes/authRoutes");
+const scoringRoutes = require("./routes/scoringRoutes");
+
 const app = express();
 const server = http.createServer(app);
 
@@ -53,6 +56,12 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+// Authentication routes
+app.use("/api/auth", authRoutes);
+
+// Cricket scoring routes
+app.use("/api/scores", scoringRoutes);
+
 // 404 handler
 app.use((req, res) => {
   res.status(404).json({
@@ -91,5 +100,6 @@ server.listen(PORT, () => {
   console.log(`Server: http://localhost:${PORT}`);
   console.log(`API: http://localhost:${PORT}/api`);
   console.log(`Health: http://localhost:${PORT}/api/health`);
+  console.log(`Auth: http://localhost:${PORT}/api/auth`);
   console.log("------------------------------------");
 });

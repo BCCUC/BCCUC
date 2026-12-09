@@ -1,24 +1,43 @@
+
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import { apiRequest } from '../services/api'
 import './Register.css'
 
 function Register() {
   const [name, setName] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
-    if (!name.trim()) {
-      setError('Please enter your name.')
+    const fullName = name.trim()
+
+    if (fullName.length < 2 || fullName.length > 150) {
+      setError('Please enter a name between 2 and 150 characters.')
       return
     }
 
-    setSubmitted(true)
     setError('')
+    setIsSubmitting(true)
+
+    try {
+      await apiRequest('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ fullName }),
+      })
+
+      setName(fullName)
+      setSubmitted(true)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -26,7 +45,6 @@ function Register() {
       <Navbar />
 
       <main className="register-main">
-
         <div className="register-background-glow" />
 
         <div className="register-container">
@@ -56,42 +74,33 @@ function Register() {
             <div className="register-benefits">
 
               <div className="register-benefit">
-
                 <span className="register-benefit-icon">🏏</span>
-
                 <div>
                   <strong>Competition access</strong>
                   <small>
                     Be part of official BCCUC tournaments
                   </small>
                 </div>
-
               </div>
 
               <div className="register-benefit">
-
                 <span className="register-benefit-icon">📊</span>
-
                 <div>
                   <strong>Live score management</strong>
                   <small>
                     Approved members can update match scores
                   </small>
                 </div>
-
               </div>
 
               <div className="register-benefit">
-
                 <span className="register-benefit-icon">🤝</span>
-
                 <div>
                   <strong>Join the community</strong>
                   <small>
                     Become part of the BCCUC cricket network
                   </small>
                 </div>
-
               </div>
 
             </div>
@@ -117,7 +126,6 @@ function Register() {
               <>
 
                 <div className="register-form-heading">
-
                   <span className="register-form-kicker">
                     GET STARTED
                   </span>
@@ -127,18 +135,16 @@ function Register() {
                   <p>
                     Enter your name to submit a membership request.
                   </p>
-
                 </div>
 
                 {/* REGISTRATION FORM */}
 
                 <form
-                  className="register-form"
+                  className="auth-form register-form"
                   onSubmit={handleSubmit}
                 >
 
-                  <div className="register-field">
-
+                  <div className="auth-field register-field">
                     <label htmlFor="registerName">
                       Full name
                     </label>
@@ -154,9 +160,10 @@ function Register() {
                         setError('')
                       }}
                       autoComplete="name"
+                      minLength={2}
+                      maxLength={150}
                       required
                     />
-
                   </div>
 
                   {/* ERROR MESSAGE */}
@@ -170,11 +177,12 @@ function Register() {
                   {/* SUBMIT BUTTON */}
 
                   <button
-                    className="register-submit"
+                    className="auth-submit register-submit"
                     type="submit"
+                    disabled={isSubmitting}
                   >
-                    Submit Request
-                    <span>→</span>
+                    {isSubmitting ? 'Submitting...' : 'Submit Request'}
+                    {!isSubmitting && <span>→</span>}
                   </button>
 
                   {/* LOGIN LINK */}
@@ -192,13 +200,13 @@ function Register() {
 
               /* SUCCESS SCREEN */
 
-              <div className="register-success">
+              <div className="auth-success register-success">
 
-                <div className="register-success-icon">
+                <div className="auth-success-icon register-success-icon">
                   ✓
                 </div>
 
-                <span className="register-form-kicker">
+                <span className="auth-form-kicker register-form-kicker">
                   REQUEST RECEIVED
                 </span>
 
@@ -207,9 +215,10 @@ function Register() {
                 </h2>
 
                 <p>
-                  Your membership request is ready for administrator
-                  review. Once approved, the administrator will provide
-                  you with a password to sign in.
+                  Your membership request has been successfully submitted
+                  to BCCUC. An administrator will review your application.
+                  Once approved, you will receive your login name and
+                  password.
                 </p>
 
                 {/* PENDING APPROVAL CARD */}
@@ -227,18 +236,11 @@ function Register() {
 
                 </div>
 
-                {/* PREVIEW NOTICE */}
-
-                <p className="register-demo-note">
-                  This is a frontend preview. Your request has not yet
-                  been sent to the BCCUC server.
-                </p>
-
                 {/* LOGIN BUTTON */}
 
                 <Link
                   to="/login"
-                  className="register-submit register-submit-link"
+                  className="auth-submit auth-submit-link register-submit-link"
                 >
                   Go to Login
                   <span>→</span>

@@ -41,26 +41,26 @@ const HOME_CONTENT = {
 
 /* =====================================
    POSTER SLIDES
-   All images must be inside public/
+   Images must be inside public/
 ===================================== */
 
 const POSTERS = [
   {
-    image: '/bccuc-home-poster.webp',
+    image: '/poster1.png',
     title: 'UCPL SEASON 2',
     subtitle: 'THE LEAGUE RETURNS',
     position: 'center',
   },
   {
-    image: '/ucpl-poster-2.webp',
-    title: 'THE BATTLE BEGINS',
-    subtitle: 'ONE LEAGUE. ONE CHAMPION.',
+    image: '/poster2.png',
+    title: 'Website for',
+    subtitle: 'cricket made easy',
     position: 'center',
   },
   {
-    image: '/ucpl-poster-3.webp',
+    image: '/poster3.png',
     title: 'RISE TO GLORY',
-    subtitle: 'MAKE EVERY RUN COUNT',
+    subtitle: 'just a matter of time',
     position: 'center',
   },
 ]
@@ -88,6 +88,13 @@ function PosterCarousel() {
   const [currentSlide, setCurrentSlide] = useState(0)
 
   useEffect(() => {
+    // Respect reduced-motion accessibility preference
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+
+    if (reduceMotion) return
+
     const timer = setInterval(() => {
       setCurrentSlide((previous) => (previous + 1) % POSTERS.length)
     }, 9000)
@@ -111,6 +118,7 @@ function PosterCarousel() {
         >
           {POSTERS.map((poster, index) => (
             <div className="lp-poster-slide" key={poster.image}>
+
               <img
                 className="lp-poster-image"
                 src={poster.image}
@@ -124,6 +132,7 @@ function PosterCarousel() {
 
               <div className="lp-poster-caption">
                 <span className="lp-poster-caption-line" />
+
                 <div>
                   <h2>{poster.title}</h2>
                   <p>{poster.subtitle}</p>
@@ -133,6 +142,7 @@ function PosterCarousel() {
               <span className="lp-poster-number">
                 0{index + 1} / 0{POSTERS.length}
               </span>
+
             </div>
           ))}
         </div>
@@ -241,6 +251,7 @@ function CricketAnimation() {
         />
 
         <circle className="lp-flying-ball" r="10" />
+
       </svg>
 
       <span className="lp-floating-tag lp-floating-tag-top">
@@ -268,6 +279,7 @@ function TeamCard({ team, index }) {
         '--reveal-delay': `${index * 70}ms`,
       }}
     >
+
       <div className="lp-team-mark">
         {team.logo ? (
           <img
@@ -281,6 +293,7 @@ function TeamCard({ team, index }) {
       </div>
 
       <div className="lp-team-info">
+
         <span className="lp-team-number">
           TEAM {String(index + 1).padStart(2, '0')}
         </span>
@@ -288,9 +301,11 @@ function TeamCard({ team, index }) {
         <h3>{team.name}</h3>
 
         <p>Team details coming soon</p>
+
       </div>
 
       <span className="lp-team-arrow">↗</span>
+
     </article>
   )
 }
@@ -312,17 +327,21 @@ function LandingPage() {
 
     const elements = page.querySelectorAll('.lp-reveal')
 
+    // Accessibility: disable reveal animations when requested
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       elements.forEach((element) => {
         element.classList.add('is-visible')
       })
+
       return
     }
 
+    // Fallback for browsers without IntersectionObserver
     if (!('IntersectionObserver' in window)) {
       elements.forEach((element) => {
         element.classList.add('is-visible')
       })
+
       return
     }
 
@@ -364,6 +383,7 @@ function LandingPage() {
           <div className="lp-section-container lp-heroes-grid">
 
             <div className="lp-heroes-copy lp-reveal">
+
               <span className="lp-eyebrow">
                 <span className="lp-eyebrow-line" />
                 {heroes.eyebrow}
@@ -377,6 +397,7 @@ function LandingPage() {
                 Discover player statistics
                 <span>↗</span>
               </Link>
+
             </div>
 
             <div className="lp-reveal lp-reveal-right">
@@ -384,6 +405,7 @@ function LandingPage() {
             </div>
 
           </div>
+
         </section>
 
         {/* 03 — TOURNAMENT */}
@@ -423,6 +445,7 @@ function LandingPage() {
             <div className="lp-tournament-art lp-reveal lp-reveal-right">
 
               <div className="lp-tournament-orbit lp-orbit-one" />
+
               <div className="lp-tournament-orbit lp-orbit-two" />
 
               <div className="lp-tournament-monogram">
@@ -436,6 +459,7 @@ function LandingPage() {
             </div>
 
           </div>
+
         </section>
 
         {/* 04 — TEAMS */}
@@ -447,12 +471,14 @@ function LandingPage() {
             <div className="lp-section-heading lp-reveal">
 
               <div>
+
                 <span className="lp-eyebrow">
                   <span className="lp-eyebrow-line" />
                   THE LINE-UP
                 </span>
 
                 <h2>Eight teams. One community.</h2>
+
               </div>
 
               <p>
@@ -463,6 +489,7 @@ function LandingPage() {
             </div>
 
             <div className="lp-teams-grid">
+
               {TEAMS.map((team, index) => (
                 <TeamCard
                   key={team.short}
@@ -470,9 +497,11 @@ function LandingPage() {
                   index={index}
                 />
               ))}
+
             </div>
 
           </div>
+
         </section>
 
         {/* 05 — MEMBERSHIP */}
@@ -514,6 +543,7 @@ function LandingPage() {
             </div>
 
           </div>
+
         </section>
 
       </main>

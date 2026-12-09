@@ -1,0 +1,673 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap');
+
+/* =========================================
+   MAIN PAGE
+========================================= */
+
+.teams-page {
+  min-height: 100vh;
+  background: #050725;
+  color: #fff;
+}
+
+/* =========================================
+   HERO SECTION
+========================================= */
+
+.teams-hero {
+  height: 215px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+
+  background:
+    radial-gradient(
+      ellipse at 50% 110%,
+      rgba(17, 92, 174, 0.65),
+      transparent 65%
+    ),
+    linear-gradient(
+      120deg,
+      #06132f,
+      #0b2857 45%,
+      #07132f
+    );
+}
+
+/* BACKGROUND CONTAINER */
+
+.teams-hero-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* BLUE LIGHT GLOWS */
+
+.hero-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(55px);
+}
+
+.hero-glow-left {
+  width: 230px;
+  height: 230px;
+  background: rgba(0, 126, 255, 0.22);
+  left: 5%;
+  top: -130px;
+}
+
+.hero-glow-right {
+  width: 280px;
+  height: 280px;
+  background: rgba(0, 174, 220, 0.17);
+  right: 5%;
+  bottom: -190px;
+}
+
+/* CIRCULAR PATTERNS */
+
+.hero-orbit {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(100, 181, 255, 0.24);
+}
+
+.hero-orbit-one {
+  width: 390px;
+  height: 390px;
+  left: -125px;
+  top: -275px;
+}
+
+.hero-orbit-two {
+  width: 290px;
+  height: 290px;
+  left: -75px;
+  top: -225px;
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+.hero-orbit-three {
+  width: 430px;
+  height: 430px;
+  right: -155px;
+  bottom: -340px;
+  border-color: rgba(80, 175, 255, 0.25);
+}
+
+/* ABSTRACT GEOMETRIC SHAPES */
+
+.hero-shape {
+  position: absolute;
+  transform: skewX(-32deg);
+  pointer-events: none;
+}
+
+.hero-shape-one {
+  width: 75px;
+  height: 280px;
+  left: 23%;
+  top: -35px;
+
+  background: linear-gradient(
+    180deg,
+    rgba(0, 166, 255, 0.08),
+    rgba(0, 166, 255, 0.25),
+    transparent
+  );
+}
+
+.hero-shape-two {
+  width: 115px;
+  height: 300px;
+  right: 20%;
+  top: -40px;
+
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgba(28, 123, 220, 0.23),
+    transparent
+  );
+}
+
+.hero-shape-three {
+  width: 35px;
+  height: 250px;
+  right: 31%;
+  top: -15px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+/* DIAGONAL LINES */
+
+.hero-line {
+  position: absolute;
+  width: 280px;
+  height: 2px;
+
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(91, 191, 255, 0.65),
+    transparent
+  );
+}
+
+.hero-line-left {
+  left: -45px;
+  top: 45%;
+  transform: rotate(-35deg);
+}
+
+.hero-line-right {
+  right: -45px;
+  bottom: 35%;
+  transform: rotate(-35deg);
+}
+
+/* SUBTLE GRID */
+
+.teams-hero-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  background-image:
+    linear-gradient(
+      rgba(255,255,255,0.035) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(255,255,255,0.035) 1px,
+      transparent 1px
+    );
+
+  background-size: 42px 42px;
+
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 25%,
+    black 75%,
+    transparent
+  );
+}
+
+/* =========================================
+   HERO TYPOGRAPHY
+========================================= */
+
+.teams-hero-content {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+}
+
+.teams-hero-content h1 {
+  margin: 0;
+
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: clamp(65px, 8vw, 88px);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: 5px;
+
+  color: #ffffff;
+
+  text-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+.teams-hero-content p {
+  margin: 13px 0 0;
+
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+
+  color: #dceaff;
+}
+
+/* =========================================
+   TEAMS SECTION
+========================================= */
+
+.teams-section {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 40px 45px 75px;
+}
+
+.teams-section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  margin-bottom: 30px;
+}
+
+.teams-section-heading h2 {
+  font-size: 27px;
+  margin: 7px 0 0;
+  font-weight: 800;
+}
+
+.teams-label {
+  color: #e6b94c;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 3px;
+}
+
+.teams-count {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #b8c5dd;
+  font-weight: 700;
+}
+
+/* =========================================
+   TEAM GRID
+   DESKTOP: 3 - 2 - 3
+========================================= */
+
+.teams-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 30px 28px;
+  align-items: stretch;
+}
+
+/* =========================================
+   EQUAL SIZE TEAM CARDS
+========================================= */
+
+.team-card {
+  grid-column: span 2;
+
+  width: 100%;
+  height: 225px;
+  min-width: 0;
+  box-sizing: border-box;
+
+  display: flex;
+  flex-direction: column;
+
+  overflow: hidden;
+  border-radius: 15px;
+
+  text-decoration: none;
+  color: inherit;
+  background: var(--team-primary);
+
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.22);
+
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+/* SECOND ROW - CENTERED */
+
+.team-card:nth-child(4) {
+  grid-column: 2 / span 2;
+  grid-row: 2;
+}
+
+.team-card:nth-child(5) {
+  grid-column: 4 / span 2;
+  grid-row: 2;
+}
+
+/* THIRD ROW */
+
+.team-card:nth-child(6) {
+  grid-column: 1 / span 2;
+  grid-row: 3;
+}
+
+.team-card:nth-child(7) {
+  grid-column: 3 / span 2;
+  grid-row: 3;
+}
+
+.team-card:nth-child(8) {
+  grid-column: 5 / span 2;
+  grid-row: 3;
+}
+
+/* HOVER */
+
+.team-card:hover {
+  transform: translateY(-6px);
+
+  box-shadow:
+    0 15px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* =========================================
+   TEAM BANNER
+========================================= */
+
+.team-card-banner {
+  position: relative;
+
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+
+  overflow: hidden;
+
+  border-radius: 15px 15px 0 0;
+
+  background:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.12),
+      transparent 45%,
+      rgba(0, 0, 0, 0.06)
+    ),
+    var(--team-banner);
+
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* ABSTRACT DIAGONAL PATTERNS */
+
+.team-pattern {
+  position: absolute;
+  top: -35px;
+  bottom: -20px;
+  width: 95px;
+
+  pointer-events: none;
+  opacity: 0.95;
+}
+
+.team-pattern-left {
+  left: -8px;
+
+  background:
+    linear-gradient(
+      120deg,
+      transparent 0 18%,
+      var(--team-accent) 18% 22%,
+      transparent 22% 35%,
+      var(--team-accent) 35% 40%,
+      transparent 40% 53%,
+      var(--team-primary) 53% 57%,
+      transparent 57%
+    );
+
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    65% 100%,
+    0 100%
+  );
+}
+
+.team-pattern-right {
+  right: -8px;
+
+  background:
+    linear-gradient(
+      240deg,
+      transparent 0 18%,
+      var(--team-accent) 18% 22%,
+      transparent 22% 35%,
+      var(--team-accent) 35% 40%,
+      transparent 40% 53%,
+      var(--team-primary) 53% 57%,
+      transparent 57%
+    );
+
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    35% 100%
+  );
+}
+
+/* BANNER TEXTURE */
+
+.team-card-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+
+  background:
+    repeating-linear-gradient(
+      145deg,
+      transparent 0 38px,
+      rgba(255, 255, 255, 0.045) 39px 41px,
+      transparent 42px 75px
+    );
+
+  pointer-events: none;
+}
+
+/* =========================================
+   TEAM LOGO
+========================================= */
+
+.team-logo-wrap {
+  position: relative;
+  z-index: 2;
+
+  width: 105px;
+  height: 105px;
+  flex-shrink: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  transition: transform 0.35s ease;
+}
+
+.team-card:hover .team-logo-wrap {
+  transform: scale(1.07);
+}
+
+.team-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+
+  /* Preserve original logo colours */
+  mix-blend-mode: normal;
+}
+
+/* =========================================
+   TEAM FOOTER
+========================================= */
+
+.team-card-footer {
+  position: relative;
+
+  flex: 0 0 65px;
+  min-height: 65px;
+  height: 65px;
+
+  box-sizing: border-box;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 12px 10px;
+  text-align: center;
+
+  background: var(--team-primary);
+  border-radius: 0 0 15px 15px;
+}
+
+/* CURVED TRANSITION */
+
+.team-card-footer::before {
+  content: "";
+  position: absolute;
+
+  height: 20px;
+  left: -5%;
+  right: -5%;
+  top: -15px;
+
+  background: var(--team-primary);
+
+  border-radius:
+    50% 50% 0 0 /
+    85% 85% 0 0;
+}
+
+/* TEAM NAME */
+
+.team-card-footer h3 {
+  position: relative;
+  z-index: 1;
+
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 800;
+
+  color: var(--team-text);
+  margin: 0;
+}
+
+/* =========================================
+   TABLET
+========================================= */
+
+@media (max-width: 1000px) {
+
+  .teams-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .team-card,
+  .team-card:nth-child(n) {
+    grid-column: auto;
+    grid-row: auto;
+    height: 225px;
+  }
+
+  .teams-section {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+}
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 600px) {
+
+  .teams-hero {
+    height: 175px;
+  }
+
+  .teams-hero-content h1 {
+    font-size: 65px;
+    letter-spacing: 3px;
+  }
+
+  .teams-hero-content p {
+    font-size: 15px;
+    letter-spacing: 0.5px;
+  }
+
+  .teams-section {
+    padding: 30px 15px 50px;
+  }
+
+  .teams-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 13px;
+  }
+
+  .team-card,
+  .team-card:nth-child(n) {
+    grid-column: auto;
+    grid-row: auto;
+    height: 185px;
+  }
+
+  .team-card-footer {
+    flex-basis: 55px;
+    min-height: 55px;
+    height: 55px;
+    padding: 10px 5px;
+  }
+
+  .team-card-footer h3 {
+    font-size: 12px;
+  }
+
+  .team-logo-wrap {
+    width: 85px;
+    height: 85px;
+  }
+
+  .team-pattern {
+    width: 55px;
+  }
+
+  .teams-section-heading h2 {
+    font-size: 22px;
+  }
+
+  .teams-label {
+    font-size: 9px;
+    letter-spacing: 2px;
+  }
+}
+
+/* =========================================
+   SMALL MOBILE
+========================================= */
+
+@media (max-width: 380px) {
+
+  .teams-hero {
+    height: 160px;
+  }
+
+  .teams-hero-content h1 {
+    font-size: 58px;
+  }
+
+  .teams-hero-content p {
+    font-size: 13px;
+  }
+
+  .team-card,
+  .team-card:nth-child(n) {
+    height: 175px;
+  }
+
+  .team-logo-wrap {
+    width: 75px;
+    height: 75px;
+  }
+
+  .team-card-footer h3 {
+    font-size: 11px;
+  }
+}
