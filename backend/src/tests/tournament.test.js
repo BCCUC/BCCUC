@@ -43,6 +43,7 @@ const {
 const {
   getPublicTournaments,
   getPublicTournamentDetails,
+  getPublicTournamentStandings,
 } = tournamentController;
 
 const tournament = {
@@ -595,6 +596,22 @@ test("tournament routes register the public tournament details endpoint", () => 
   );
 });
 
+test("tournament routes register the public standings endpoint", () => {
+  const standingsRoute = tournamentRoutes.stack.find(
+    (layer) =>
+      layer.route &&
+      layer.route.path === "/:tournamentId/standings" &&
+      layer.route.methods.get
+  );
+
+  assert.ok(standingsRoute, "GET /:tournamentId/standings route should exist");
+
+  assert.equal(
+    standingsRoute.route.stack[0].handle,
+    getPublicTournamentStandings
+  );
+});
+
 test("tournament routes expose only the intended GET endpoints", () => {
   const registeredRoutes = tournamentRoutes.stack
     .filter((layer) => layer.route)
@@ -604,6 +621,7 @@ test("tournament routes expose only the intended GET endpoints", () => {
     }));
 
   assert.deepEqual(registeredRoutes, [
+    { path: "/:tournamentId/standings", methods: ["get"] },
     { path: "/", methods: ["get"] },
     { path: "/:tournamentId", methods: ["get"] },
   ]);
