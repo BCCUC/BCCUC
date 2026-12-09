@@ -1,6 +1,7 @@
 const {
   startInnings: startInningsService,
   getInningsState,
+  getBowlerEligibility,
   recordDelivery,
   getLiveMatches,
   getMatchScorecard,
@@ -59,6 +60,20 @@ const getPublicInningsState = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: state,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Public: retrieve eligible new bowlers for a league innings.
+const getPublicBowlerEligibility = async (req, res, next) => {
+  try {
+    const result = await getBowlerEligibility(req.params.inningsId);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
     });
   } catch (error) {
     return handleScoringError(error, res, next);
@@ -361,6 +376,7 @@ const undoLastScoringEvent = async (req, res, next) => {
 
 module.exports = {
   getPublicInningsState,
+  getPublicBowlerEligibility,
   startInnings,
   addDelivery,
   activatePowerPlay,

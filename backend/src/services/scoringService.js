@@ -935,6 +935,210 @@ const getInningsState = async (inningsId) => {
   };
 };
 
+const enforceFourthOverBowlerRule = async (
+  client,
+  {
+    tournamentId,
+    matchNumber,
+    matchType,
+    inningsType,
+    oversPerInnings,
+    bowlingTeamId,
+    inningsId,
+    overNumber,
+    bowlerId,
+  }
+) => {
+  const requirementApplies =
+    matchType === "league" &&
+    inningsType === "regular" &&
+    Number(oversPerInnings) === 4 &&
+    overNumber === 4;
+
+  if (!requirementApplies) {
+    return;
+  }
+
+  // Find bowlers who delivered in earlier league matches
+  // for this same team and tournament.
+  const previousBowlersResult = await client.query(
+    `
+      SELECT DISTINCT d.bowler_id
+      FROM matches prior_match
+      JOIN innings prior_innings
+        ON prior_innings.match_id = prior_match.id
+       AND prior_innings.bowling_team_id = $2
+       AND prior_innings.innings_type = 'regular'
+      JOIN deliveries d
+        ON d.innings_id = prior_innings.id
+      JOIN innings_events e
+        ON e.delivery_id = d.id
+       AND e.event_type = 'delivery'
+       AND e.undone_at IS NULL
+      WHERE prior_match.tournament_id = $1
+        AND prior_match.match_type = 'league'
+        AND prior_match.match_number < $3
+    `,
+    [tournamentId, bowlingTeamId, matchNumber]
+  );
+
+  const previouslyUsedBowlers = new Set(
+    previousBowlersResult.rows.map((row) => String(row.bowler_id))
+  );
+
+  // Check whether a genuinely new bowler has already delivered
+  // during overs 1–3 of the current innings.
+  const earlyBowlersResult = await client.query(
+    `
+      SELECT DISTINCT d.bowler_id
+      FROM deliveries d
+      JOIN innings_events e
+        ON e.delivery_id = d.id
+       AND e.event_type = 'delivery'
+       AND e.undone_at IS NULL
+      WHERE d.innings_id = $1
+        AND d.over_number BETWEEN 1 AND 3
+    `,
+    [inningsId]
+  );
+
+  const newBowlerAlreadyUsed = earlyBowlersResult.rows.some(
+    (row) => !previouslyUsedBowlers.has(String(row.bowler_id))
+  );
+
+  if (
+    !newBowlerAlreadyUsed &&
+    previouslyUsedBowlers.has(String(bowlerId))
+  ) {
+    throw new Error(
+      "A new bowler who has never bowled in an earlier league match must bowl the fourth over. Choose an eligible new bowler."
+    );
+  }
+};
+
+const getBowlerEligibility = async (inningsId) => {
+  validateId(inningsId, "Innings ID");
+
+  const inningsResult = await pool.query(
+    `
+      SELECT
+        i.id AS innings_id,
+        i.match_id,
+        i.bowling_team_id,
+        i.innings_type,
+        i.legal_balls,
+        m.tournament_id,
+        m.match_number,
+        m.match_type,
+        t.overs_per_innings
+      FROM innings i
+      JOIN matches m ON m.id = i.match_id
+      JOIN tournaments t ON t.id = m.tournament_id
+      WHERE i.id = $1
+    `,
+    [inningsId]
+  );
+
+  if (inningsResult.rowCount === 0) {
+    throw new Error("Innings was not found.");
+  }
+
+  const innings = inningsResult.rows[0];
+
+  const requirementApplies =
+    innings.match_type === "league" &&
+    innings.innings_type === "regular" &&
+    Number(innings.overs_per_innings) === 4;
+
+  const previousBowlersResult = await pool.query(
+    `
+      SELECT DISTINCT d.bowler_id
+      FROM matches prior_match
+      JOIN innings prior_innings
+        ON prior_innings.match_id = prior_match.id
+       AND prior_innings.bowling_team_id = $2
+       AND prior_innings.innings_type = 'regular'
+      JOIN deliveries d
+        ON d.innings_id = prior_innings.id
+      JOIN innings_events e
+        ON e.delivery_id = d.id
+       AND e.event_type = 'delivery'
+       AND e.undone_at IS NULL
+      WHERE prior_match.tournament_id = $1
+        AND prior_match.match_type = 'league'
+        AND prior_match.match_number < $3
+    `,
+    [
+      innings.tournament_id,
+      innings.bowling_team_id,
+      innings.match_number,
+    ]
+  );
+
+  const previousBowlerIds = new Set(
+    previousBowlersResult.rows.map((row) => String(row.bowler_id))
+  );
+
+  const currentBowlersResult = await pool.query(
+    `
+      SELECT DISTINCT d.bowler_id
+      FROM deliveries d
+      JOIN innings_events e
+        ON e.delivery_id = d.id
+       AND e.event_type = 'delivery'
+       AND e.undone_at IS NULL
+      WHERE d.innings_id = $1
+        AND d.over_number BETWEEN 1 AND 3
+    `,
+    [inningsId]
+  );
+
+  const currentEarlyBowlerIds = currentBowlersResult.rows.map(
+    (row) => String(row.bowler_id)
+  );
+
+  const requirementSatisfied =
+    !requirementApplies ||
+    currentEarlyBowlerIds.some(
+      (bowlerId) => !previousBowlerIds.has(bowlerId)
+    );
+
+  const squadResult = await pool.query(
+    `
+      SELECT
+        p.id AS player_id,
+        p.full_name,
+        p.display_name,
+        p.role
+      FROM match_players mp
+      JOIN players p ON p.id = mp.player_id
+      WHERE mp.match_id = $1
+        AND mp.team_id = $2
+      ORDER BY p.full_name
+    `,
+    [innings.match_id, innings.bowling_team_id]
+  );
+
+  const eligibleNewBowlers = squadResult.rows
+    .filter(
+      (player) => !previousBowlerIds.has(String(player.player_id))
+    )
+    .map((player) => ({
+      playerId: player.player_id,
+      fullName: player.full_name,
+      displayName: player.display_name,
+      role: player.role,
+    }));
+
+  return {
+    inningsId: innings.innings_id,
+    requirementApplies,
+    requirementSatisfied,
+    currentOver: Math.floor(Number(innings.legal_balls) / 6) + 1,
+    eligibleNewBowlers,
+  };
+};
+
 const getLiveMatches = async () => {
   const result = await pool.query(`
     SELECT
@@ -1841,6 +2045,9 @@ const recordDelivery = async ({
           s.next_batting_position,
           s.last_event_number,
           m.status AS match_status,
+          m.tournament_id,
+          m.match_number,
+          m.match_type,
           t.overs_per_innings
         FROM innings i
         JOIN innings_state s ON s.innings_id = i.id
@@ -1955,6 +2162,19 @@ const recordDelivery = async ({
     // Calculate the next delivery position.
     const overNumber = Math.floor(legalBallsBefore / 6) + 1;
     const ballInOver = (legalBallsBefore % 6) + 1;
+
+    // Enforce the league fourth-over new-bowler requirement.
+await enforceFourthOverBowlerRule(client, {
+  tournamentId: current.tournament_id,
+  matchNumber: current.match_number,
+  matchType: current.match_type,
+  inningsType: current.innings_type,
+  oversPerInnings: current.overs_per_innings,
+  bowlingTeamId: current.bowling_team_id,
+  inningsId,
+  overNumber,
+  bowlerId,
+});
 
     // MAX is used because undone deliveries will remain in the database.
     const numberResult = await client.query(
@@ -2785,6 +3005,9 @@ const changeBowler = async ({
           s.next_batting_position,
           s.last_event_number,
           m.status AS match_status,
+          m.tournament_id,
+          m.match_number,
+          m.match_type,
           t.overs_per_innings,
           i.innings_type
         FROM innings i
@@ -2855,6 +3078,19 @@ const changeBowler = async ({
 
     const eventNumber = Number(current.last_event_number) + 1;
     const overNumber = Math.floor(legalBalls / 6) + 1;
+
+    // Enforce the league fourth-over new-bowler requirement.
+await enforceFourthOverBowlerRule(client, {
+  tournamentId: current.tournament_id,
+  matchNumber: current.match_number,
+  matchType: current.match_type,
+  inningsType: current.innings_type,
+  oversPerInnings: current.overs_per_innings,
+  bowlingTeamId: current.bowling_team_id,
+  inningsId,
+  overNumber,
+  bowlerId: newBowlerId,
+});
 
     const beforeState = {
       strikerId: current.striker_id,
@@ -4128,6 +4364,8 @@ module.exports = {
   withTransaction,
   startInnings,
   getInningsState,
+  getBowlerEligibility,
+  enforceFourthOverBowlerRule,
   getLiveMatches,
   getMatchScorecard,
   recordDelivery,
