@@ -1,9 +1,14 @@
+
+/* =========================================
+   BCCUC NAVBAR
+========================================= */
+
 .bcc-navbar {
   width: 100%;
   position: sticky;
   top: 0;
   z-index: 1000;
-  background: var(--bccuc-night);
+  background: var(--bccuc-night, #0a1530);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -14,10 +19,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 32px;
+  gap: 25px;
 }
 
-/* Brand */
+/* =========================================
+   BRAND
+========================================= */
 
 .bcc-brand {
   display: inline-flex;
@@ -35,20 +42,22 @@
 }
 
 .bcc-brand-name {
-  color: var(--bccuc-white);
+  color: #ffffff;
   font-family: var(--bccuc-font-display);
   font-size: 23px;
   font-weight: 800;
   letter-spacing: 1.5px;
 }
 
-/* Navigation */
+/* =========================================
+   NAVIGATION LINKS
+========================================= */
 
 .bcc-nav-links {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 30px;
+  gap: 27px;
 }
 
 .bcc-nav-link {
@@ -56,17 +65,14 @@
   display: inline-flex;
   align-items: center;
   padding: 30px 0;
-
-  /* Always-visible navigation text */
   color: #ffffff !important;
   opacity: 1 !important;
   visibility: visible !important;
-
   font-family: var(--bccuc-font-body);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none !important;
-
+  white-space: nowrap;
   transition: color 0.2s ease;
 }
 
@@ -89,103 +95,88 @@
   border-radius: 2px;
 }
 
-/* Membership button */
-
-.bcc-nav-cta {
-  flex-shrink: 0;
-  padding: 12px 21px;
-  border-radius: 7px;
-  background: var(--bccuc-red);
-  color: var(--bccuc-white);
-  font-family: var(--bccuc-font-body);
-  font-size: 13px;
-  font-weight: 700;
-  text-decoration: none;
-  transition:
-    background 0.2s ease,
-    transform 0.2s ease;
-}
-
-.bcc-nav-cta:hover {
-  background: var(--bccuc-red-dark);
-  transform: translateY(-2px);
-}
-
-/* Responsive */
-
-@media (max-width: 850px) {
-  .bcc-navbar-inner {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 0;
-  }
-
-  .bcc-nav-links {
-    order: 3;
-    width: 100%;
-    justify-content: flex-start;
-    gap: 24px;
-    overflow-x: auto;
-  }
-
-  .bcc-nav-link {
-    padding: 12px 0;
-    white-space: nowrap;
-  }
-
-  .bcc-nav-link.is-active::after {
-    bottom: 5px;
-  }
-}
-
-@media (max-width: 480px) {
-  .bcc-navbar-inner {
-    width: calc(100% - 28px);
-  }
-
-  .bcc-brand-logo {
-    width: 44px;
-    height: 44px;
-  }
-
-  .bcc-brand-name {
-    font-size: 19px;
-  }
-
-  .bcc-nav-cta {
-    padding: 10px 13px;
-    font-size: 12px;
-  }
-
-  .bcc-nav-links {
-    gap: 20px;
-  }
-
-  .bcc-nav-link {
-    font-size: 13px;
-  }
-}
+/* =========================================
+   AUTHENTICATION SECTION
+========================================= */
 
 .bcc-nav-auth {
   display: flex;
   align-items: center;
-  gap: 14px;
+  justify-content: flex-end;
+  gap: 18px;
+  flex-shrink: 0;
 }
 
-.bcc-nav-login {
-  color: inherit;
-  text-decoration: none;
-  font-weight: 600;
+/* SIGN IN - FIXED VISIBILITY */
+
+.bcc-navbar .bcc-nav-auth .bcc-nav-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 10px 13px;
+  color: #ffffff !important;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-family: var(--bccuc-font-body);
   font-size: 14px;
+  font-weight: 700;
+  text-decoration: none !important;
+  white-space: nowrap;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease;
 }
+
+.bcc-navbar .bcc-nav-auth .bcc-nav-login:hover {
+  color: #ffffff !important;
+  background: rgba(230, 57, 70, 0.12);
+  border-color: rgba(230, 57, 70, 0.5);
+}
+
+/* BE A MEMBER / WORKSPACE */
+
+.bcc-nav-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 46px;
+  padding: 12px 21px;
+  border: 1px solid #e63946;
+  border-radius: 8px;
+  background: #e63946;
+  color: #ffffff !important;
+  font-family: var(--bccuc-font-body);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none !important;
+  white-space: nowrap;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.bcc-nav-cta:hover {
+  background: #c92f3b;
+  border-color: #c92f3b;
+  color: #ffffff !important;
+  transform: translateY(-2px);
+}
+
+/* SIGN OUT */
 
 .bcc-navbar .bcc-nav-auth .bcc-nav-logout {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  min-height: 42px;
+  min-height: 44px;
   padding: 10px 17px;
   border: 1px solid #e63946;
   border-radius: 7px;
@@ -196,83 +187,240 @@
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  opacity: 1;
-  visibility: visible;
   transition:
     background 0.2s ease,
-    border-color 0.2s ease,
     transform 0.2s ease;
 }
 
 .bcc-navbar .bcc-nav-auth .bcc-nav-logout:hover {
   background: #c92f3b;
-  border-color: #c92f3b;
-  color: #ffffff;
-  opacity: 1;
   transform: translateY(-1px);
 }
 
-@media (max-width: 760px) {
-  
-.bcc-nav-auth {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  flex-shrink: 0;
-}
+/* =========================================
+   MOBILE HAMBURGER BUTTON
+========================================= */
 
-.bcc-nav-login {
-  color: #ffffff;
-  text-decoration: none;
-  font-weight: 600;
-  font-size: 14px;
-  transition: color 0.2s ease;
-}
-
-.bcc-nav-login:hover {
-  color: #e63946;
-}
-
-.bcc-nav-logout {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  border-radius: 6px;
-  padding: 10px 14px;
-  background: transparent;
-  color: #ffffff;
-  font-family: var(--bccuc-font-body);
-  font-size: 13px;
-  font-weight: 600;
+.bcc-menu-toggle {
+  display: none;
+  width: 43px;
+  height: 43px;
+  padding: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
   cursor: pointer;
-  white-space: nowrap;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+
+.bcc-menu-toggle span {
+  display: block;
+  width: 21px;
+  height: 2px;
+  border-radius: 5px;
+  background: #ffffff;
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
+    transform 0.25s ease,
+    opacity 0.2s ease;
 }
 
-.bcc-nav-logout:hover {
-  background: #e63946;
-  border-color: #e63946;
-  color: #ffffff;
+.bcc-menu-toggle.is-open span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
 }
 
-@media (max-width: 760px) {
+.bcc-menu-toggle.is-open span:nth-child(2) {
+  opacity: 0;
+}
+
+.bcc-menu-toggle.is-open span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+.bcc-menu-toggle:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* =========================================
+   TABLET AND MOBILE
+========================================= */
+
+@media (max-width: 1050px) {
+  .bcc-navbar-inner {
+    gap: 15px;
+  }
+
+  .bcc-nav-links {
+    gap: 17px;
+  }
+
+  .bcc-nav-link {
+    font-size: 13px;
+  }
+
   .bcc-nav-auth {
+    gap: 9px;
+  }
+
+  .bcc-nav-cta {
+    padding: 11px 14px;
+    font-size: 12px;
+  }
+
+  .bcc-navbar .bcc-nav-auth .bcc-nav-login {
+    font-size: 13px;
+    padding: 10px 7px;
+  }
+}
+
+/* =========================================
+   MOBILE NAVIGATION
+========================================= */
+
+@media (max-width: 850px) {
+  .bcc-navbar-inner {
+    width: calc(100% - 36px);
+    min-height: 72px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0;
+    padding: 10px 0;
+  }
+
+  .bcc-brand-logo {
+    width: 46px;
+    height: 46px;
+  }
+
+  .bcc-brand-name {
+    font-size: 20px;
+  }
+
+  /* Show hamburger */
+
+  .bcc-menu-toggle {
+    display: flex;
+    order: 2;
+  }
+
+  /* Hide navigation until opened */
+
+  .bcc-nav-links {
+    display: none;
+    order: 3;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    padding: 12px 0 5px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    margin-top: 12px;
+  }
+
+  .bcc-nav-links.is-open {
+    display: flex;
+  }
+
+  .bcc-nav-link {
+    width: 100%;
+    padding: 13px 10px;
+    font-size: 14px;
+    border-radius: 5px;
+  }
+
+  .bcc-nav-link:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .bcc-nav-link.is-active::after {
+    left: 10px;
+    right: auto;
+    bottom: 7px;
+    width: 25px;
+    height: 2px;
+  }
+
+  /* Authentication */
+
+  .bcc-nav-auth {
+    display: none;
+    order: 4;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 13px 0 5px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .bcc-nav-auth.is-open {
+    display: flex;
+  }
+
+  .bcc-navbar .bcc-nav-auth .bcc-nav-login {
+    width: 100%;
+    min-height: 43px;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 14px;
+  }
+
+  .bcc-nav-cta,
+  .bcc-navbar .bcc-nav-auth .bcc-nav-logout {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+/* =========================================
+   SMALL MOBILE DEVICES
+========================================= */
+
+@media (max-width: 480px) {
+  .bcc-navbar-inner {
+    width: calc(100% - 28px);
+    min-height: 66px;
+  }
+
+  .bcc-brand {
     gap: 8px;
   }
 
-  .bcc-nav-login,
-  .bcc-nav-logout {
-    font-size: 12px;
+  .bcc-brand-logo {
+    width: 42px;
+    height: 42px;
+  }
+
+  .bcc-brand-name {
+    font-size: 18px;
+    letter-spacing: 1px;
+  }
+
+  .bcc-menu-toggle {
+    width: 41px;
+    height: 41px;
+  }
+
+  .bcc-nav-links {
+    margin-top: 10px;
+  }
+
+  .bcc-nav-link {
+    font-size: 13px;
+    padding: 12px 8px;
   }
 }
-}
 
-/* Sign out confirmation modal */
+/* =========================================
+   LOGOUT CONFIRMATION MODAL
+========================================= */
 
 .bcc-logout-overlay {
   position: fixed;
@@ -423,9 +571,18 @@
   letter-spacing: 1.5px;
 }
 
+/* =========================================
+   ANIMATIONS
+========================================= */
+
 @keyframes bccLogoutFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes bccLogoutAppear {
@@ -433,11 +590,16 @@
     opacity: 0;
     transform: translateY(12px) scale(0.97);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
 }
+
+/* =========================================
+   MODAL MOBILE RESPONSIVENESS
+========================================= */
 
 @media (max-width: 480px) {
   .bcc-logout-modal {
@@ -453,9 +615,16 @@
   }
 }
 
+/* =========================================
+   REDUCED MOTION
+========================================= */
+
 @media (prefers-reduced-motion: reduce) {
   .bcc-logout-overlay,
-  .bcc-logout-modal {
-    animation: none;
+  .bcc-logout-modal,
+  .bcc-navbar *,
+  .bcc-menu-toggle span {
+    animation: none !important;
+    transition: none !important;
   }
 }

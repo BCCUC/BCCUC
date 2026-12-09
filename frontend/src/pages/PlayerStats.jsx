@@ -1,11 +1,15 @@
+
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import './PlayerStats.css'
 
-// TEMPORARY SAMPLE DATA
-// Replace this with data fetched from the BCCUC backend API later.
+// ==========================================
+// SAMPLE PLAYER DATA
+// Replace with backend API data later.
+// ==========================================
+
 const samplePlayers = [
   {
     id: 'player-001',
@@ -151,14 +155,13 @@ const ALL_TEAMS = 'All teams'
 const ALL_SEASONS = 'All seasons'
 const ALL_ROLES = 'All roles'
 
-const fmtInt = (value) =>
+const fmtInt = value =>
   Number(value).toLocaleString('en-IN')
 
-const fmtDec = (value) =>
+const fmtDec = value =>
   Number(value).toFixed(1)
 
-// Higher wicket count and fewer runs conceded are better.
-const bestScore = (best) => {
+const bestScore = best => {
   const [wickets, runs] = String(best).split('/').map(Number)
   return wickets * 1000 - runs
 }
@@ -169,7 +172,7 @@ const METRICS = {
       key: 'runs',
       label: 'Runs',
       sortLabel: 'Most runs',
-      get: (player) => player.batting.runs,
+      get: p => p.batting.runs,
       show: fmtInt,
       order: 'desc',
     },
@@ -177,7 +180,7 @@ const METRICS = {
       key: 'average',
       label: 'Average',
       sortLabel: 'Highest average',
-      get: (player) => player.batting.average,
+      get: p => p.batting.average,
       show: fmtDec,
       order: 'desc',
     },
@@ -185,7 +188,7 @@ const METRICS = {
       key: 'strikeRate',
       label: 'Strike rate',
       sortLabel: 'Highest strike rate',
-      get: (player) => player.batting.strikeRate,
+      get: p => p.batting.strikeRate,
       show: fmtDec,
       order: 'desc',
     },
@@ -193,17 +196,18 @@ const METRICS = {
       key: 'highest',
       label: 'High score',
       sortLabel: 'Highest score',
-      get: (player) => player.batting.highest,
+      get: p => p.batting.highest,
       show: String,
       order: 'desc',
     },
   ],
+
   bowling: [
     {
       key: 'wickets',
       label: 'Wickets',
       sortLabel: 'Most wickets',
-      get: (player) => player.bowling.wickets,
+      get: p => p.bowling.wickets,
       show: String,
       order: 'desc',
     },
@@ -211,7 +215,7 @@ const METRICS = {
       key: 'economy',
       label: 'Economy',
       sortLabel: 'Best economy',
-      get: (player) => player.bowling.economy,
+      get: p => p.bowling.economy,
       show: fmtDec,
       order: 'asc',
     },
@@ -219,7 +223,7 @@ const METRICS = {
       key: 'average',
       label: 'Average',
       sortLabel: 'Best average',
-      get: (player) => player.bowling.average,
+      get: p => p.bowling.average,
       show: fmtDec,
       order: 'asc',
     },
@@ -227,8 +231,8 @@ const METRICS = {
       key: 'best',
       label: 'Best',
       sortLabel: 'Best figures',
-      get: (player) => bestScore(player.bowling.best),
-      show: (_, player) => player.bowling.best,
+      get: p => bestScore(p.bowling.best),
+      show: (_, p) => p.bowling.best,
       order: 'desc',
     },
   ],
@@ -240,205 +244,127 @@ const ROLE_CLASS = {
   'All-rounder': 'allrounder',
 }
 
-const initials = (name) =>
+const initials = name =>
   name
     .replace(/\./g, '')
     .split(' ')
-    .map((part) => part[0])
+    .map(part => part[0])
     .join('')
+    .slice(0, 2)
+
+// ==========================================
+// HERO BATTER ILLUSTRATION
+// ==========================================
 
 function Batter() {
   return (
     <svg
       className="ps-batter"
-      viewBox="-40 0 280 320"
+      viewBox="0 0 250 340"
       aria-hidden="true"
-      focusable="false"
     >
-      <defs>
-        <linearGradient id="ps-wood" x1="0" x2="1">
-          <stop offset="0" stopColor="#f0d49a" />
-          <stop offset=".5" stopColor="#ffeec7" />
-          <stop offset="1" stopColor="#d3ad68" />
-        </linearGradient>
-      </defs>
-
       <ellipse
-        className="ps-batter-shadow"
-        cx="110"
-        cy="301"
-        rx="105"
+        cx="120"
+        cy="322"
+        rx="95"
         ry="7"
+        fill="rgba(0,0,0,.3)"
       />
 
-      <path className="ps-crease" d="M-40 301h280" />
+      <g className="ps-batter-body">
+        {/* Legs */}
+        <path
+          d="M91 214 L84 298 L109 298 L123 225 Z"
+          fill="#f0eadb"
+        />
+        <path
+          d="M125 215 L139 296 L162 296 L154 207 Z"
+          fill="#e6dfce"
+        />
 
-      <g className="ps-batter-figure">
-        <rect
-          x="120"
-          y="204"
-          width="22"
-          height="44"
-          rx="9"
-          fill="#d5dceb"
-        />
-        <rect
-          x="118"
-          y="238"
-          width="25"
-          height="55"
-          rx="10"
-          fill="#f3e8cb"
-          stroke="#cdbb8d"
-          strokeWidth="1.5"
-        />
-        <rect x="121" y="252" width="19" height="3" fill="#cdbb8d" />
-        <rect x="121" y="268" width="19" height="3" fill="#cdbb8d" />
-        <path d="M114 292h34v8h-38z" fill="#101a3a" />
+        {/* Shoes */}
+        <path d="M79 295h34v12H75z" fill="#101a35"/>
+        <path d="M137 293h29v12h-32z" fill="#101a35"/>
 
-        <rect
-          x="91"
-          y="204"
-          width="23"
-          height="44"
-          rx="9"
-          fill="#e9edf5"
+        {/* Jersey */}
+        <path
+          d="M94 113 Q120 98 147 115 L175 143 L157 165
+             L151 227 L83 227 L77 158 L60 145 L86 118 Z"
+          fill="#e63946"
         />
-        <rect
-          x="88"
-          y="238"
-          width="26"
-          height="55"
-          rx="10"
-          fill="#fbf2d9"
-          stroke="#cdbb8d"
-          strokeWidth="1.5"
-        />
-        <rect x="91" y="252" width="20" height="3" fill="#cdbb8d" />
-        <rect x="91" y="268" width="20" height="3" fill="#cdbb8d" />
-        <path d="M78 292h38v8h-42z" fill="#101a3a" />
 
-        <g className="ps-batter-upper">
+        <path
+          d="M106 115 L120 132 L135 115"
+          fill="none"
+          stroke="#fff"
+          strokeWidth="5"
+        />
+
+        <path
+          d="M92 151h55"
+          stroke="#fff"
+          strokeOpacity=".3"
+          strokeWidth="3"
+        />
+
+        {/* Neck */}
+        <rect x="108" y="91" width="25" height="30" rx="8"
+          fill="#c98b65"/>
+
+        {/* Head */}
+        <circle cx="120" cy="75" r="29" fill="#d69a70"/>
+
+        {/* Hair */}
+        <path
+          d="M91 75 Q89 37 122 42 Q153 37 150 76
+             L141 61 Q117 54 95 70 Z"
+          fill="#25304b"
+        />
+
+        {/* Arms */}
+        <path
+          d="M82 128 L54 174 L72 187 L103 145"
+          fill="none"
+          stroke="#d69a70"
+          strokeWidth="17"
+          strokeLinecap="round"
+        />
+
+        <path
+          d="M153 130 L179 166 L166 182 L143 149"
+          fill="none"
+          stroke="#d69a70"
+          strokeWidth="17"
+          strokeLinecap="round"
+        />
+
+        {/* Bat */}
+        <g className="ps-bat">
           <rect
-            x="94"
-            y="128"
-            width="50"
-            height="92"
-            rx="20"
-            fill="#e63946"
-          />
-          <rect
-            x="94"
-            y="206"
-            width="50"
-            height="14"
-            rx="6"
-            fill="#0a1530"
+            x="47"
+            y="166"
+            width="9"
+            height="36"
+            rx="3"
+            fill="#172342"
           />
           <path
-            d="M104 150h30"
-            stroke="#fff"
-            strokeOpacity=".35"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-
-          <rect
-            x="108"
-            y="116"
-            width="14"
-            height="18"
-            rx="6"
-            fill="#c98b5e"
-          />
-          <circle cx="112" cy="104" r="17" fill="#d99a6c" />
-
-          <path
-            d="M93 106a19 19 0 0 1 38-6v10h-38z"
-            fill="#2a3f7a"
-          />
-
-          <path
-            d="M93 106h9l2 6"
-            fill="none"
-            stroke="#2a3f7a"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-
-          <path
-            d="M92 108h16v14H92z"
-            fill="none"
-            stroke="#dfe5f3"
-            strokeWidth="1.6"
-          />
-
-          <path
-            d="M92 113h16M92 118h16M98 108v14M104 108v14"
-            stroke="#dfe5f3"
-            strokeWidth="1.2"
-          />
-
-          <path
-            d="M122 146L96 170"
-            stroke="#c42533"
-            strokeWidth="13"
-            strokeLinecap="round"
-          />
-
-          <path
-            d="M112 150L88 172"
-            stroke="#e63946"
-            strokeWidth="13"
-            strokeLinecap="round"
-          />
-
-          <g className="ps-bat">
-            <rect
-              x="83"
-              y="168"
-              width="8"
-              height="30"
-              rx="3"
-              fill="#0a1530"
-            />
-            <rect
-              x="77"
-              y="196"
-              width="20"
-              height="104"
-              rx="5"
-              fill="url(#ps-wood)"
-              stroke="#bf9a56"
-              strokeWidth="1.2"
-            />
-            <path
-              d="M87 202v92"
-              stroke="#bf9a56"
-              strokeWidth="1.5"
-              opacity=".6"
-            />
-          </g>
-
-          <circle
-            cx="88"
-            cy="173"
-            r="8"
-            fill="#fbf2d9"
-            stroke="#cdbb8d"
-            strokeWidth="1.5"
+            d="M42 198 L61 198 L72 312 L34 312 Z"
+            fill="#e7c78e"
+            stroke="#c59d5d"
+            strokeWidth="2"
           />
         </g>
       </g>
 
-      <circle className="ps-ball" cx="14" cy="188" r="7" />
-      <path
-        className="ps-ball-seam"
-        d="M8 185c4 2.4 8 2.4 12 0M8 191c4-2.4 8-2.4 12 0"
-      />
+      <circle className="ps-ball" cx="18" cy="195" r="7"/>
     </svg>
   )
 }
+
+// ==========================================
+// MAIN PAGE
+// ==========================================
 
 function PlayerStats() {
   const [search, setSearch] = useState('')
@@ -446,6 +372,7 @@ function PlayerStats() {
   const [season, setSeason] = useState(ALL_SEASONS)
   const [role, setRole] = useState(ALL_ROLES)
   const [category, setCategory] = useState('batting')
+
   const [sortKeys, setSortKeys] = useState({
     batting: 'runs',
     bowling: 'wickets',
@@ -454,20 +381,19 @@ function PlayerStats() {
   const tabRefs = useRef({})
 
   const teams = useMemo(
-    () => [...new Set(samplePlayers.map((player) => player.team))].sort(),
+    () => [...new Set(samplePlayers.map(p => p.team))].sort(),
     []
   )
 
   const seasons = useMemo(
-    () =>
-      [...new Set(samplePlayers.map((player) => player.season))]
-        .sort()
-        .reverse(),
+    () => [...new Set(samplePlayers.map(p => p.season))]
+      .sort()
+      .reverse(),
     []
   )
 
   const roles = useMemo(
-    () => [...new Set(samplePlayers.map((player) => player.role))].sort(),
+    () => [...new Set(samplePlayers.map(p => p.role))].sort(),
     []
   )
 
@@ -477,10 +403,11 @@ function PlayerStats() {
     season !== ALL_SEASONS ||
     role !== ALL_ROLES
 
+  // FILTER PLAYERS
   const filteredPlayers = useMemo(() => {
     const query = search.trim().toLowerCase()
 
-    return samplePlayers.filter((player) => {
+    return samplePlayers.filter(player => {
       const matchesSearch =
         !query ||
         player.name.toLowerCase().includes(query) ||
@@ -496,24 +423,26 @@ function PlayerStats() {
     })
   }, [search, team, season, role])
 
+  // CURRENT CATEGORY AND SORT
   const metrics = METRICS[category]
 
   const sortMetric =
-    metrics.find((metric) => metric.key === sortKeys[category]) ??
-    metrics[0]
+    metrics.find(m => m.key === sortKeys[category]) || metrics[0]
 
   const sortedPlayers = useMemo(() => {
     const direction = sortMetric.order === 'asc' ? 1 : -1
 
-    return [...filteredPlayers].sort(
-      (a, b) =>
-        direction * (sortMetric.get(a) - sortMetric.get(b)) ||
+    return [...filteredPlayers].sort((a, b) => {
+      const difference = sortMetric.get(a) - sortMetric.get(b)
+
+      return direction * difference ||
         a.name.localeCompare(b.name)
-    )
+    })
   }, [filteredPlayers, sortMetric])
 
+  // SUMMARY STATISTICS
   const top = useMemo(() => {
-    const pick = (getter) =>
+    const pick = getter =>
       filteredPlayers.reduce(
         (best, player) =>
           !best || getter(player) > getter(best) ? player : best,
@@ -522,36 +451,35 @@ function PlayerStats() {
 
     return {
       runs: filteredPlayers.reduce(
-        (sum, player) => sum + player.batting.runs,
-        0
+        (sum, p) => sum + p.batting.runs, 0
       ),
       wickets: filteredPlayers.reduce(
-        (sum, player) => sum + player.bowling.wickets,
-        0
+        (sum, p) => sum + p.bowling.wickets, 0
       ),
-      average: pick((player) => player.batting.average),
-      strikeRate: pick((player) => player.batting.strikeRate),
+      average: pick(p => p.batting.average),
+      strikeRate: pick(p => p.batting.strikeRate),
     }
   }, [filteredPlayers])
 
-  const leaders = (getter) => {
+  // TOP FIVE LEADERBOARDS
+  const leaders = getter => {
     const rows = [...filteredPlayers]
       .sort((a, b) => getter(b) - getter(a))
       .slice(0, 5)
 
     const max = rows.length ? getter(rows[0]) : 0
 
-    return rows.map((player) => ({
+    return rows.map(player => ({
       player,
       value: getter(player),
       width: max
-        ? Math.max(6, (getter(player) / max) * 100)
+        ? Math.max(6, getter(player) / max * 100)
         : 0,
     }))
   }
 
-  const runLeaders = leaders((player) => player.batting.runs)
-  const wicketLeaders = leaders((player) => player.bowling.wickets)
+  const runLeaders = leaders(p => p.batting.runs)
+  const wicketLeaders = leaders(p => p.bowling.wickets)
 
   const resetFilters = () => {
     setSearch('')
@@ -560,7 +488,8 @@ function PlayerStats() {
     setRole(ALL_ROLES)
   }
 
-  const onTabKeyDown = (event) => {
+  // KEYBOARD NAVIGATION FOR TABS
+  const onTabKeyDown = event => {
     const keys = Object.keys(METRICS)
     const currentIndex = keys.indexOf(category)
     let next = null
@@ -587,6 +516,7 @@ function PlayerStats() {
 
   return (
     <div className="ps-page" id="top">
+
       <a href="#directory" className="ps-skip">
         Skip to player directory
       </a>
@@ -594,207 +524,235 @@ function PlayerStats() {
       <Navbar />
 
       <main>
+
+        {/* =================================
+            HERO
+        ================================= */}
+
         <section className="ps-hero">
+
+          <div className="ps-hero-bg-mark" aria-hidden="true">
+            BCCUC
+          </div>
+
           <Batter />
 
-          <div className="ps-container">
-            <nav className="ps-breadcrumb" aria-label="Breadcrumb">
+          <div className="ps-container ps-hero-content">
+
+            <nav className="ps-breadcrumb">
               <Link to="/">Home</Link>
-              <span aria-hidden="true">/</span>
-              <span aria-current="page">Player statistics</span>
+              <span>/</span>
+              <span>Player statistics</span>
             </nav>
 
-            <h1>Every run and wicket, on the record.</h1>
+            <span className="ps-hero-kicker">
+              BCCUC PLAYER DATABASE
+            </span>
+
+            <h1>
+              Every run and wicket,
+              <br />
+              on the record.
+            </h1>
 
             <p className="ps-hero-description">
-              Search players, compare seasons and see who is leading
-              the club this year.
+              Explore player performances, compare statistics
+              and follow the leading players across seasons.
             </p>
 
-            <dl className="ps-hero-facts">
+            <div className="ps-hero-facts">
+
               <div>
-                <dt>Players listed</dt>
-                <dd>{samplePlayers.length}</dd>
+                <strong>{samplePlayers.length}</strong>
+                <span>Players</span>
               </div>
+
               <div>
-                <dt>Teams</dt>
-                <dd>{teams.length}</dd>
+                <strong>{teams.length}</strong>
+                <span>Teams</span>
               </div>
+
               <div>
-                <dt>Seasons</dt>
-                <dd>{seasons.length}</dd>
+                <strong>{seasons.length}</strong>
+                <span>Seasons</span>
               </div>
-            </dl>
+
+            </div>
           </div>
         </section>
 
+        {/* =================================
+            CONTENT
+        ================================= */}
+
         <section className="ps-container ps-content">
+
+          {/* OVERVIEW */}
+
           <div className="ps-section-heading">
-            <h2>Performance overview</h2>
+            <div>
+              <span className="ps-kicker">CLUB STATISTICS</span>
+              <h2>Performance overview</h2>
+            </div>
+
             <span className="ps-data-note">
-              Sample data for 2025 and 2026
+              Updates with filters
             </span>
           </div>
 
           <div className="ps-summary-grid" aria-live="polite">
+
             <article className="ps-summary-card">
-              <span className="ps-summary-icon red" aria-hidden="true">
-                R
-              </span>
+              <span className="ps-summary-icon red">R</span>
               <p>Total runs</p>
               <strong>{fmtInt(top.runs)}</strong>
-              <small>
-                Across {count} {count === 1 ? 'player' : 'players'}
-              </small>
+              <small>Across {count} players</small>
             </article>
 
             <article className="ps-summary-card">
-              <span className="ps-summary-icon green" aria-hidden="true">
-                W
-              </span>
+              <span className="ps-summary-icon green">W</span>
               <p>Total wickets</p>
               <strong>{fmtInt(top.wickets)}</strong>
-              <small>
-                Across {count} {count === 1 ? 'player' : 'players'}
-              </small>
+              <small>Across {count} players</small>
             </article>
 
             <article className="ps-summary-card">
-              <span className="ps-summary-icon navy" aria-hidden="true">
-                A
-              </span>
-              <p>Highest batting average</p>
+              <span className="ps-summary-icon navy">A</span>
+              <p>Highest average</p>
               <strong>
                 {top.average
                   ? fmtDec(top.average.batting.average)
-                  : '–'}
+                  : '—'}
               </strong>
               <small>
-                {top.average
-                  ? top.average.fullName
-                  : 'No players match'}
+                {top.average?.name || 'No players'}
               </small>
             </article>
 
             <article className="ps-summary-card">
-              <span className="ps-summary-icon gold" aria-hidden="true">
-                S
-              </span>
+              <span className="ps-summary-icon gold">S</span>
               <p>Highest strike rate</p>
               <strong>
                 {top.strikeRate
                   ? fmtDec(top.strikeRate.batting.strikeRate)
-                  : '–'}
+                  : '—'}
               </strong>
               <small>
-                {top.strikeRate
-                  ? top.strikeRate.fullName
-                  : 'No players match'}
+                {top.strikeRate?.name || 'No players'}
               </small>
             </article>
+
           </div>
+
+          {/* PLAYER DIRECTORY */}
 
           <section
             className="ps-directory"
             id="directory"
-            aria-labelledby="ps-directory-title"
           >
+
             <div className="ps-section-heading ps-directory-heading">
+
               <div>
-                <h2 id="ps-directory-title">Find a player</h2>
+                <span className="ps-kicker">PLAYER DATABASE</span>
+                <h2>Find a player</h2>
                 <p className="ps-muted">
-                  Search by name or team, then filter by season and role.
+                  Search and filter player performances.
                 </p>
               </div>
 
-              <span className="ps-result-count" role="status">
+              <span className="ps-result-count">
                 {count} {count === 1 ? 'player' : 'players'}
               </span>
+
             </div>
 
-            <div className="ps-filters" role="search">
+            {/* FILTERS */}
+
+            <div className="ps-filters">
+
               <label className="ps-search">
-                <span className="ps-search-icon" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 20 20"
-                    width="18"
-                    height="18"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  >
-                    <circle cx="9" cy="9" r="6" />
-                    <path d="m14 14 4 4" />
+
+                <span aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="18" height="18"
+                    fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="9" cy="9" r="6"/>
+                    <path d="m14 14 4 4"/>
                   </svg>
                 </span>
 
                 <input
                   type="search"
-                  placeholder="Search player or team"
+                  placeholder="Search player or team..."
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  aria-label="Search players or teams"
+                  onChange={event => setSearch(event.target.value)}
+                  aria-label="Search player or team"
                 />
+
               </label>
 
               <label className="ps-filter">
-                <span>Team</span>
+                <span>TEAM</span>
                 <select
                   value={team}
-                  onChange={(event) => setTeam(event.target.value)}
+                  onChange={event => setTeam(event.target.value)}
                 >
                   <option>{ALL_TEAMS}</option>
-                  {teams.map((item) => (
+                  {teams.map(item => (
                     <option key={item}>{item}</option>
                   ))}
                 </select>
               </label>
 
               <label className="ps-filter">
-                <span>Season</span>
+                <span>SEASON</span>
                 <select
                   value={season}
-                  onChange={(event) => setSeason(event.target.value)}
+                  onChange={event => setSeason(event.target.value)}
                 >
                   <option>{ALL_SEASONS}</option>
-                  {seasons.map((item) => (
+                  {seasons.map(item => (
                     <option key={item}>{item}</option>
                   ))}
                 </select>
               </label>
 
               <label className="ps-filter">
-                <span>Role</span>
+                <span>ROLE</span>
                 <select
                   value={role}
-                  onChange={(event) => setRole(event.target.value)}
+                  onChange={event => setRole(event.target.value)}
                 >
                   <option>{ALL_ROLES}</option>
-                  {roles.map((item) => (
+                  {roles.map(item => (
                     <option key={item}>{item}</option>
                   ))}
                 </select>
               </label>
 
               <button
-                type="button"
                 className="ps-reset"
                 onClick={resetFilters}
                 disabled={!filtersActive}
+                type="button"
               >
                 Reset
               </button>
+
             </div>
 
+            {/* CATEGORY TABS AND SORT */}
+
             <div className="ps-toolbar">
+
               <div
                 className="ps-category-tabs"
                 role="tablist"
                 aria-label="Statistics category"
                 onKeyDown={onTabKeyDown}
               >
-                {Object.keys(METRICS).map((key) => (
+
+                {Object.keys(METRICS).map(key => (
                   <button
                     key={key}
                     type="button"
@@ -803,7 +761,7 @@ function PlayerStats() {
                     aria-selected={category === key}
                     aria-controls="ps-panel"
                     tabIndex={category === key ? 0 : -1}
-                    ref={(element) => {
+                    ref={element => {
                       tabRefs.current[key] = element
                     }}
                     className={category === key ? 'active' : ''}
@@ -812,65 +770,82 @@ function PlayerStats() {
                     {key === 'batting' ? 'Batting' : 'Bowling'}
                   </button>
                 ))}
+
               </div>
 
               <label className="ps-sort">
                 <span>Sort by</span>
                 <select
                   value={sortMetric.key}
-                  onChange={(event) =>
-                    setSortKeys((previous) => ({
+                  onChange={event =>
+                    setSortKeys(previous => ({
                       ...previous,
                       [category]: event.target.value,
                     }))
                   }
                 >
-                  {metrics.map((metric) => (
+                  {metrics.map(metric => (
                     <option key={metric.key} value={metric.key}>
                       {metric.sortLabel}
                     </option>
                   ))}
                 </select>
               </label>
+
             </div>
+
+            {/* PLAYER CARDS */}
 
             <div
               id="ps-panel"
               role="tabpanel"
               aria-labelledby={`ps-tab-${category}`}
             >
+
               {count > 0 ? (
+
                 <div className="ps-player-grid">
+
                   {sortedPlayers.map((player, index) => (
-                    <article className="ps-player-card" key={player.id}>
+
+                    <article
+                      className="ps-player-card"
+                      key={player.id}
+                    >
+
+                      <span className="ps-card-rank">
+                        #{index + 1}
+                      </span>
+
                       <div className="ps-player-top">
+
                         <div
                           className={`ps-player-avatar ${
-                            ROLE_CLASS[player.role] ?? ''
+                            ROLE_CLASS[player.role] || ''
                           }`}
-                          aria-hidden="true"
                         >
                           {initials(player.name)}
                         </div>
 
                         <div className="ps-player-identity">
-                          <h3 title={player.fullName}>
-                            {player.name}
-                          </h3>
+                          <h3>{player.name}</h3>
                           <p>{player.team}</p>
                         </div>
 
                         <span
                           className={`ps-role ${
-                            ROLE_CLASS[player.role] ?? ''
+                            ROLE_CLASS[player.role] || ''
                           }`}
                         >
                           {player.role}
                         </span>
+
                       </div>
 
                       <dl className="ps-player-metrics">
+
                         {metrics.map((metric, metricIndex) => (
+
                           <div
                             key={metric.key}
                             className={[
@@ -890,68 +865,71 @@ function PlayerStats() {
                             </dd>
                             <dt>{metric.label}</dt>
                           </div>
+
                         ))}
+
                       </dl>
 
                       <div className="ps-player-footer">
+
                         <span>
-                          {player.batting.matches} matches, {player.season}
-                          {' season'}
-                          {category === 'batting' &&
-                          (player.batting.fifties ||
-                            player.batting.hundreds)
-                            ? `, ${player.batting.hundreds} hundreds, ${player.batting.fifties} fifties`
-                            : ''}
+                          {player.batting.matches} matches · {player.season}
                         </span>
 
                         <Link
                           to={`/players/${player.id}`}
-                          aria-label={`View profile of ${player.fullName}`}
+                          aria-label={`View ${player.fullName} profile`}
                         >
-                          View profile
+                          View profile <span>→</span>
                         </Link>
+
                       </div>
 
-                      <span
-                        className="ps-card-rank"
-                        aria-label={`Rank ${index + 1} by ${sortMetric.sortLabel.toLowerCase()}`}
-                      >
-                        #{index + 1}
-                      </span>
                     </article>
+
                   ))}
+
                 </div>
+
               ) : (
+
                 <div className="ps-empty">
-                  <strong>No players match these filters</strong>
+                  <strong>No players found</strong>
                   <p>
-                    Try a different name, or clear the filters to see
-                    everyone.
+                    Try changing your search or filters.
                   </p>
-                  <button type="button" onClick={resetFilters}>
+                  <button onClick={resetFilters} type="button">
                     Clear filters
                   </button>
                 </div>
+
               )}
+
             </div>
+
           </section>
 
-          <section
-            className="ps-leaderboards"
-            aria-labelledby="ps-leaders-title"
-          >
+          {/* LEADERBOARDS */}
+
+          <section className="ps-leaderboards">
+
             <div className="ps-section-heading">
-              <h2 id="ps-leaders-title">Leaderboards</h2>
+              <div>
+                <span className="ps-kicker">TOP PERFORMERS</span>
+                <h2>Leaderboards</h2>
+              </div>
+
               <span className="ps-data-note">
-                Follows your current filters
+                Top 5 players
               </span>
             </div>
 
             <div className="ps-leader-grid">
+
               {[
                 {
                   title: 'Most runs',
-                  sub: 'Leading run scorers',
+                  subtitle: 'Leading run scorers',
                   icon: 'red',
                   letter: 'R',
                   rows: runLeaders,
@@ -959,71 +937,90 @@ function PlayerStats() {
                 },
                 {
                   title: 'Most wickets',
-                  sub: 'Leading wicket takers',
+                  subtitle: 'Leading wicket takers',
                   icon: 'green',
                   letter: 'W',
                   rows: wicketLeaders,
                   show: String,
                 },
-              ].map((board) => (
-                <article className="ps-leader-card" key={board.title}>
+              ].map(board => (
+
+                <article
+                  className="ps-leader-card"
+                  key={board.title}
+                >
+
                   <div className="ps-leader-heading">
-                    <span
-                      className={`ps-leader-icon ${board.icon}`}
-                      aria-hidden="true"
-                    >
+
+                    <span className={`ps-leader-icon ${board.icon}`}>
                       {board.letter}
                     </span>
 
                     <div>
                       <h3>{board.title}</h3>
-                      <p>{board.sub}</p>
+                      <p>{board.subtitle}</p>
                     </div>
+
                   </div>
 
                   <ol className="ps-leader-list">
+
                     {board.rows.map(
                       ({ player, value, width }, index) => (
+
                         <li
+                          key={player.id}
                           className={`ps-leader-row ${
                             index === 0 ? 'first' : ''
                           }`}
-                          key={player.id}
                         >
-                          <span className="ps-rank">{index + 1}</span>
+
+                          <span className="ps-rank">
+                            {index + 1}
+                          </span>
 
                           <div className="ps-leader-person">
+
                             <strong>{player.name}</strong>
                             <small>{player.team}</small>
-                            <span
-                              className={`ps-bar ${board.icon}`}
-                              aria-hidden="true"
-                            >
+
+                            <span className={`ps-bar ${board.icon}`}>
                               <i style={{ width: `${width}%` }} />
                             </span>
+
                           </div>
 
                           <strong className="ps-leader-value">
                             {board.show(value)}
                           </strong>
+
                         </li>
+
                       )
                     )}
+
                   </ol>
 
                   {board.rows.length === 0 && (
                     <p className="ps-leader-empty">
-                      No records match the current filters.
+                      No records available.
                     </p>
                   )}
+
                 </article>
+
               ))}
+
             </div>
+
           </section>
+
         </section>
+
       </main>
 
       <Footer />
+
     </div>
   )
 }

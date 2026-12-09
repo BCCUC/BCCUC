@@ -40,8 +40,14 @@ const HOME_CONTENT = {
 }
 
 /* =====================================
+   INSTAGRAM LINK
+   CHANGE THIS TO YOUR INSTAGRAM URL
+===================================== */
+
+const INSTAGRAM_LINK = 'https://www.instagram.com/YOUR_USERNAME/'
+
+/* =====================================
    POSTER SLIDES
-   Images must be inside public/
 ===================================== */
 
 const POSTERS = [
@@ -81,6 +87,30 @@ const TEAMS = [
 ]
 
 /* =====================================
+   INSTAGRAM ICON
+===================================== */
+
+function InstagramIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="30"
+      height="30"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="18" cy="6" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/* =====================================
    AUTOMATIC POSTER CAROUSEL
 ===================================== */
 
@@ -88,7 +118,6 @@ function PosterCarousel() {
   const [currentSlide, setCurrentSlide] = useState(0)
 
   useEffect(() => {
-    // Respect reduced-motion accessibility preference
     const reduceMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
     ).matches
@@ -109,7 +138,6 @@ function PosterCarousel() {
       aria-label="Featured cricket posters"
     >
       <div className="lp-poster">
-
         <div
           className="lp-poster-track"
           style={{
@@ -118,7 +146,6 @@ function PosterCarousel() {
         >
           {POSTERS.map((poster, index) => (
             <div className="lp-poster-slide" key={poster.image}>
-
               <img
                 className="lp-poster-image"
                 src={poster.image}
@@ -142,12 +169,9 @@ function PosterCarousel() {
               <span className="lp-poster-number">
                 0{index + 1} / 0{POSTERS.length}
               </span>
-
             </div>
           ))}
         </div>
-
-        {/* Slide navigation */}
 
         <div className="lp-poster-dots">
           {POSTERS.map((poster, index) => (
@@ -163,8 +187,46 @@ function PosterCarousel() {
             />
           ))}
         </div>
-
       </div>
+    </section>
+  )
+}
+
+/* =====================================
+   INSTAGRAM FOLLOW STRIP
+===================================== */
+
+function InstagramStrip() {
+  return (
+    <section className="lp-instagram-section">
+      <a
+        href={INSTAGRAM_LINK}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="lp-instagram-strip"
+        aria-label="Follow BCCUC on Instagram"
+      >
+        <div className="lp-instagram-icon">
+          <InstagramIcon />
+        </div>
+
+        <div className="lp-instagram-content">
+          <span className="lp-instagram-eyebrow">
+            STAY CONNECTED
+          </span>
+
+          <h3>FOLLOW US ON INSTAGRAM</h3>
+
+          <p>
+            Match updates, team reveals and exclusive moments.
+          </p>
+        </div>
+
+        <div className="lp-instagram-action">
+          FOLLOW NOW
+          <span>↗</span>
+        </div>
+      </a>
     </section>
   )
 }
@@ -176,7 +238,6 @@ function PosterCarousel() {
 function CricketAnimation() {
   return (
     <div className="lp-hero-visual" aria-label="Cricket field animation">
-
       <div className="lp-visual-glow" />
 
       <svg
@@ -251,7 +312,6 @@ function CricketAnimation() {
         />
 
         <circle className="lp-flying-ball" r="10" />
-
       </svg>
 
       <span className="lp-floating-tag lp-floating-tag-top">
@@ -261,7 +321,6 @@ function CricketAnimation() {
       <span className="lp-floating-tag lp-floating-tag-bottom">
         GAME ON <b>●</b>
       </span>
-
     </div>
   )
 }
@@ -279,7 +338,6 @@ function TeamCard({ team, index }) {
         '--reveal-delay': `${index * 70}ms`,
       }}
     >
-
       <div className="lp-team-mark">
         {team.logo ? (
           <img
@@ -293,19 +351,15 @@ function TeamCard({ team, index }) {
       </div>
 
       <div className="lp-team-info">
-
         <span className="lp-team-number">
           TEAM {String(index + 1).padStart(2, '0')}
         </span>
 
         <h3>{team.name}</h3>
-
         <p>Team details coming soon</p>
-
       </div>
 
       <span className="lp-team-arrow">↗</span>
-
     </article>
   )
 }
@@ -318,8 +372,6 @@ function LandingPage() {
   const { heroes, tournament, membership } = HOME_CONTENT
   const pageRef = useRef(null)
 
-  /* Scroll reveal animation */
-
   useEffect(() => {
     const page = pageRef.current
 
@@ -327,7 +379,6 @@ function LandingPage() {
 
     const elements = page.querySelectorAll('.lp-reveal')
 
-    // Accessibility: disable reveal animations when requested
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       elements.forEach((element) => {
         element.classList.add('is-visible')
@@ -336,7 +387,6 @@ function LandingPage() {
       return
     }
 
-    // Fallback for browsers without IntersectionObserver
     if (!('IntersectionObserver' in window)) {
       elements.forEach((element) => {
         element.classList.add('is-visible')
@@ -367,55 +417,44 @@ function LandingPage() {
 
   return (
     <div className="lp" ref={pageRef}>
-
       <Navbar />
 
       <main className="lp-main">
 
         {/* 01 — POSTER CAROUSEL */}
-
         <PosterCarousel />
 
-        {/* 02 — HEROES */}
+        {/* 02 — INSTAGRAM FOLLOW STRIP */}
+        <InstagramStrip />
 
+        {/* 03 — HEROES */}
         <section className="lp-heroes-section" id="heroes">
-
           <div className="lp-section-container lp-heroes-grid">
-
             <div className="lp-heroes-copy lp-reveal">
-
               <span className="lp-eyebrow">
                 <span className="lp-eyebrow-line" />
                 {heroes.eyebrow}
               </span>
 
               <h2>{heroes.title}</h2>
-
               <p>{heroes.description}</p>
 
               <Link to="/player-stats" className="lp-text-link">
                 Discover player statistics
                 <span>↗</span>
               </Link>
-
             </div>
 
             <div className="lp-reveal lp-reveal-right">
               <CricketAnimation />
             </div>
-
           </div>
-
         </section>
 
-        {/* 03 — TOURNAMENT */}
-
+        {/* 04 — TOURNAMENT */}
         <section className="lp-tournament-section" id="tournament">
-
           <div className="lp-section-container lp-tournament-grid">
-
             <div className="lp-tournament-copy lp-reveal">
-
               <span className="lp-eyebrow lp-eyebrow-light">
                 <span className="lp-eyebrow-line" />
                 {tournament.eyebrow}
@@ -427,9 +466,7 @@ function LandingPage() {
               </span>
 
               <h2>{tournament.title}</h2>
-
               <h3>{tournament.name}</h3>
-
               <p>{tournament.description}</p>
 
               <Link
@@ -439,13 +476,10 @@ function LandingPage() {
                 {tournament.buttonText}
                 <span>↗</span>
               </Link>
-
             </div>
 
             <div className="lp-tournament-art lp-reveal lp-reveal-right">
-
               <div className="lp-tournament-orbit lp-orbit-one" />
-
               <div className="lp-tournament-orbit lp-orbit-two" />
 
               <div className="lp-tournament-monogram">
@@ -455,41 +489,30 @@ function LandingPage() {
               <span className="lp-tournament-season">
                 THE NEXT CHAPTER
               </span>
-
             </div>
-
           </div>
-
         </section>
 
-        {/* 04 — TEAMS */}
-
+        {/* 05 — TEAMS */}
         <section className="lp-teams-section" id="teams">
-
           <div className="lp-section-container">
-
             <div className="lp-section-heading lp-reveal">
-
               <div>
-
                 <span className="lp-eyebrow">
                   <span className="lp-eyebrow-line" />
                   THE LINE-UP
                 </span>
 
                 <h2>Eight teams. One community.</h2>
-
               </div>
 
               <p>
                 Meet the teams that bring the competition to life.
                 Team names and logos can be added here.
               </p>
-
             </div>
 
             <div className="lp-teams-grid">
-
               {TEAMS.map((team, index) => (
                 <TeamCard
                   key={team.short}
@@ -497,33 +520,23 @@ function LandingPage() {
                   index={index}
                 />
               ))}
-
             </div>
-
           </div>
-
         </section>
 
-        {/* 05 — MEMBERSHIP */}
-
+        {/* 06 — MEMBERSHIP */}
         <section className="lp-membership-section" id="membership">
-
           <div className="lp-section-container lp-membership-inner">
-
             <div className="lp-membership-copy lp-reveal">
-
               <span className="lp-eyebrow lp-eyebrow-light">
                 YOUR CLUB. YOUR GAME.
               </span>
 
               <h2>{membership.title}</h2>
-
               <p>{membership.description}</p>
-
             </div>
 
             <div className="lp-membership-actions lp-reveal lp-reveal-right">
-
               <Link
                 to={membership.signInLink}
                 className="lp-button lp-button-white"
@@ -539,17 +552,13 @@ function LandingPage() {
                 {membership.joinText}
                 <span>↗</span>
               </Link>
-
             </div>
-
           </div>
-
         </section>
 
       </main>
 
       <Footer />
-
     </div>
   )
 }
