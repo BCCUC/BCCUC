@@ -1,586 +1,555 @@
-import { Link } from 'react-router-dom'
+
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import './LandingPage.css'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 
-const players = {
-  batting: [
-    {
-      name: 'A. Perera',
-      role: 'Opening batter',
-      main: 1248,
-      label: 'Runs',
-      bars: [
-        ['Average', 48.2, 60],
-        ['Strike rate', 136, 180],
-        ['Fifties', 9, 12],
-      ],
-    },
-    {
-      name: 'R. Khan',
-      role: 'Middle order',
-      main: 934,
-      label: 'Runs',
-      bars: [
-        ['Average', 39.1, 60],
-        ['Strike rate', 151, 180],
-        ['Fifties', 6, 12],
-      ],
-    },
-    {
-      name: 'S. Mehta',
-      role: 'All-rounder',
-      main: 612,
-      label: 'Runs',
-      bars: [
-        ['Average', 31.4, 60],
-        ['Strike rate', 128, 180],
-        ['Fifties', 3, 12],
-      ],
-    },
-  ],
+/* =====================================
+   HOMEPAGE CONTENT
+===================================== */
 
-  bowling: [
-    {
-      name: 'D. Fernando',
-      role: 'Fast bowler',
-      main: 54,
-      label: 'Wickets',
-      bars: [
-        ['Economy', 6.8, 10],
-        ['Average', 17.3, 30],
-        ['Best figures', 5, 7],
-      ],
-    },
-    {
-      name: 'T. Rao',
-      role: 'Spinner',
-      main: 41,
-      label: 'Wickets',
-      bars: [
-        ['Economy', 5.9, 10],
-        ['Average', 19.8, 30],
-        ['Best figures', 4, 7],
-      ],
-    },
-    {
-      name: 'S. Mehta',
-      role: 'All-rounder',
-      main: 23,
-      label: 'Wickets',
-      bars: [
-        ['Economy', 7.4, 10],
-        ['Average', 24.6, 30],
-        ['Best figures', 3, 7],
-      ],
-    },
-  ],
+const HOME_CONTENT = {
+  heroes: {
+    eyebrow: 'MORE THAN A GAME',
+    title: 'The heroes make the moments.',
+    description:
+      'Celebrate the players, performances and unforgettable moments that make our cricket community special.',
+  },
+
+  tournament: {
+    eyebrow: 'CURRENT TOURNAMENT',
+    title: 'The competition is on.',
+    name: 'UCPL — Upcoming Season',
+    description:
+      'Follow the tournament journey, keep up with every match and catch all the action as it unfolds.',
+    status: 'Tournament updates',
+    buttonText: 'View live scores',
+    buttonLink: '/live-scores',
+  },
+
+  membership: {
+    title: 'Be part of the game.',
+    description:
+      'Join the BCCUC community, create your account and become part of the action. New registrations are activated after administrator approval.',
+    signInText: 'Sign in',
+    signInLink: '/login',
+    joinText: 'Become a member',
+    joinLink: '/register',
+  },
 }
 
-const fixtures = [
+/* =====================================
+   POSTER SLIDES
+   Images must be inside public/
+===================================== */
+
+const POSTERS = [
   {
-    a: 'Royal Strikers',
-    b: 'City Blazers',
-    when: 'Sat, 10:00',
-    tag: 'Group A',
+    image: '/poster1.png',
+    title: 'UCPL SEASON 2',
+    subtitle: 'THE LEAGUE RETURNS',
+    position: 'center',
   },
   {
-    a: 'Harbour XI',
-    b: 'Northside CC',
-    when: 'Sat, 14:30',
-    tag: 'Group B',
+    image: '/poster2.png',
+    title: 'Website for',
+    subtitle: 'cricket made easy',
+    position: 'center',
   },
   {
-    a: 'Royal Strikers',
-    b: 'Harbour XI',
-    when: 'Sun, 10:00',
-    tag: 'Semi-final',
+    image: '/poster3.png',
+    title: 'RISE TO GLORY',
+    subtitle: 'just a matter of time',
+    position: 'center',
   },
 ]
 
-const table = [
-  ['Royal Strikers', 6, 5, 10],
-  ['Harbour XI', 6, 4, 8],
-  ['City Blazers', 6, 2, 4],
-  ['Northside CC', 6, 1, 2],
+/* =====================================
+   TEAM DATA
+===================================== */
+
+const TEAMS = [
+  { name: 'Team One', short: 'T1', logo: '', color: '#b3262d' },
+  { name: 'Team Two', short: 'T2', logo: '', color: '#1e4775' },
+  { name: 'Team Three', short: 'T3', logo: '', color: '#24734d' },
+  { name: 'Team Four', short: 'T4', logo: '', color: '#69439a' },
+  { name: 'Team Five', short: 'T5', logo: '', color: '#bd7626' },
+  { name: 'Team Six', short: 'T6', logo: '', color: '#267c89' },
+  { name: 'Team Seven', short: 'T7', logo: '', color: '#39465d' },
+  { name: 'Team Eight', short: 'T8', logo: '', color: '#9b3d68' },
 ]
 
-const balls = ['1', '•', '4', 'W', '2', '6']
+/* =====================================
+   AUTOMATIC POSTER CAROUSEL
+===================================== */
 
-function useCountUp(target, start) {
-  const [v, setV] = useState(0)
+function PosterCarousel() {
+  const [currentSlide, setCurrentSlide] = useState(0)
 
   useEffect(() => {
-    if (!start) return
-
-    const reduce = window.matchMedia(
+    // Respect reduced-motion accessibility preference
+    const reduceMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
     ).matches
 
-    if (reduce) {
-  raf = requestAnimationFrame(() => setV(target))
-  return () => cancelAnimationFrame(raf)
-}
+    if (reduceMotion) return
 
-    let raf
-    const t0 = performance.now()
+    const timer = setInterval(() => {
+      setCurrentSlide((previous) => (previous + 1) % POSTERS.length)
+    }, 9000)
 
-    const tick = (t) => {
-      const p = Math.min((t - t0) / 1400, 1)
-
-      setV(
-        Math.round(target * (1 - Math.pow(1 - p, 3)))
-      )
-
-      if (p < 1) {
-        raf = requestAnimationFrame(tick)
-      }
-    }
-
-    raf = requestAnimationFrame(tick)
-
-    return () => cancelAnimationFrame(raf)
-  }, [target, start])
-
-  return v
-}
-
-function useInView() {
-  const ref = useRef(null)
-  const [seen, setSeen] = useState(false)
-
-  useEffect(() => {
-    const el = ref.current
-
-    if (!el || !('IntersectionObserver' in window)) {
-      return setSeen(true)
-    }
-
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) {
-          setSeen(true)
-          io.disconnect()
-        }
-      },
-      { threshold: 0.3 }
-    )
-
-    io.observe(el)
-
-    return () => io.disconnect()
+    return () => clearInterval(timer)
   }, [])
 
-  return [ref, seen]
+  return (
+    <section
+      className="lp-poster-section lp-reveal"
+      id="home"
+      aria-label="Featured cricket posters"
+    >
+      <div className="lp-poster">
+
+        <div
+          className="lp-poster-track"
+          style={{
+            transform: `translateX(-${currentSlide * 100}%)`,
+          }}
+        >
+          {POSTERS.map((poster, index) => (
+            <div className="lp-poster-slide" key={poster.image}>
+
+              <img
+                className="lp-poster-image"
+                src={poster.image}
+                alt={poster.title}
+                loading={index === 0 ? 'eager' : 'lazy'}
+                fetchPriority={index === 0 ? 'high' : 'auto'}
+                style={{ objectPosition: poster.position }}
+              />
+
+              <div className="lp-poster-overlay" />
+
+              <div className="lp-poster-caption">
+                <span className="lp-poster-caption-line" />
+
+                <div>
+                  <h2>{poster.title}</h2>
+                  <p>{poster.subtitle}</p>
+                </div>
+              </div>
+
+              <span className="lp-poster-number">
+                0{index + 1} / 0{POSTERS.length}
+              </span>
+
+            </div>
+          ))}
+        </div>
+
+        {/* Slide navigation */}
+
+        <div className="lp-poster-dots">
+          {POSTERS.map((poster, index) => (
+            <button
+              type="button"
+              key={poster.image}
+              className={`lp-poster-dot ${
+                currentSlide === index ? 'active' : ''
+              }`}
+              onClick={() => setCurrentSlide(index)}
+              aria-label={`Show poster ${index + 1}`}
+              aria-current={currentSlide === index ? 'true' : undefined}
+            />
+          ))}
+        </div>
+
+      </div>
+    </section>
+  )
 }
 
-function Stat({ value, suffix = '', label, seen }) {
-  const n = useCountUp(value, seen)
+/* =====================================
+   ANIMATED CRICKET ILLUSTRATION
+===================================== */
 
+function CricketAnimation() {
   return (
-    <div className="lp-stat">
-      <strong>
-        {n.toLocaleString()}
-        {suffix}
-      </strong>
+    <div className="lp-hero-visual" aria-label="Cricket field animation">
 
-      <span>{label}</span>
+      <div className="lp-visual-glow" />
+
+      <svg
+        className="lp-cricket-field"
+        viewBox="0 0 400 420"
+        role="img"
+        aria-label="Cricket ground illustration"
+      >
+        <defs>
+          <linearGradient id="lpGrass" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#347b50" />
+            <stop offset="100%" stopColor="#174a35" />
+          </linearGradient>
+
+          <linearGradient id="lpPitch" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e4c994" />
+            <stop offset="100%" stopColor="#b9945c" />
+          </linearGradient>
+        </defs>
+
+        <rect
+          x="8"
+          y="8"
+          width="384"
+          height="404"
+          rx="28"
+          fill="url(#lpGrass)"
+        />
+
+        <path
+          d="M35 210 C35 95 112 28 200 28 S365 95 365 210 S288 392 200 392 S35 325 35 210Z"
+          fill="none"
+          stroke="#fff"
+          strokeOpacity=".45"
+          strokeWidth="2"
+          strokeDasharray="5 9"
+        />
+
+        <path
+          d="M166 45 H234 L251 375 H149Z"
+          fill="url(#lpPitch)"
+        />
+
+        <path
+          d="M155 85 H245 M145 335 H255"
+          stroke="#fff"
+          strokeWidth="3"
+        />
+
+        <path
+          d="M184 72 V97 M200 72 V97 M216 72 V97 M184 323 V348 M200 323 V348 M216 323 V348"
+          stroke="#17243a"
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+
+        <path
+          d="M200 95 Q275 170 315 300"
+          fill="none"
+          stroke="#fff"
+          strokeOpacity=".5"
+          strokeWidth="3"
+          strokeDasharray="6 10"
+        />
+
+        <path
+          d="M200 95 Q275 170 315 300"
+          fill="none"
+          stroke="#e64a50"
+          strokeWidth="3"
+          strokeDasharray="3 11"
+        />
+
+        <circle className="lp-flying-ball" r="10" />
+
+      </svg>
+
+      <span className="lp-floating-tag lp-floating-tag-top">
+        BOUNDARY <b>6</b>
+      </span>
+
+      <span className="lp-floating-tag lp-floating-tag-bottom">
+        GAME ON <b>●</b>
+      </span>
+
     </div>
   )
 }
 
-function LandingPage() {
-  const [mode, setMode] = useState('batting')
-  const [idx, setIdx] = useState(0)
-  const [statsRef, statsSeen] = useInView()
+/* =====================================
+   TEAM CARD
+===================================== */
 
-  const p = players[mode][idx]
+function TeamCard({ team, index }) {
+  return (
+    <article
+      className="lp-team-card lp-reveal"
+      style={{
+        '--team-color': team.color,
+        '--reveal-delay': `${index * 70}ms`,
+      }}
+    >
+
+      <div className="lp-team-mark">
+        {team.logo ? (
+          <img
+            src={team.logo}
+            alt={`${team.name} logo`}
+            loading="lazy"
+          />
+        ) : (
+          <span>{team.short}</span>
+        )}
+      </div>
+
+      <div className="lp-team-info">
+
+        <span className="lp-team-number">
+          TEAM {String(index + 1).padStart(2, '0')}
+        </span>
+
+        <h3>{team.name}</h3>
+
+        <p>Team details coming soon</p>
+
+      </div>
+
+      <span className="lp-team-arrow">↗</span>
+
+    </article>
+  )
+}
+
+/* =====================================
+   MAIN LANDING PAGE
+===================================== */
+
+function LandingPage() {
+  const { heroes, tournament, membership } = HOME_CONTENT
+  const pageRef = useRef(null)
+
+  /* Scroll reveal animation */
+
+  useEffect(() => {
+    const page = pageRef.current
+
+    if (!page) return
+
+    const elements = page.querySelectorAll('.lp-reveal')
+
+    // Accessibility: disable reveal animations when requested
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      elements.forEach((element) => {
+        element.classList.add('is-visible')
+      })
+
+      return
+    }
+
+    // Fallback for browsers without IntersectionObserver
+    if (!('IntersectionObserver' in window)) {
+      elements.forEach((element) => {
+        element.classList.add('is-visible')
+      })
+
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible')
+            observer.unobserve(entry.target)
+          }
+        })
+      },
+      {
+        threshold: 0.12,
+        rootMargin: '0px 0px -35px 0px',
+      }
+    )
+
+    elements.forEach((element) => observer.observe(element))
+
+    return () => observer.disconnect()
+  }, [])
 
   return (
-    <div className="lp">
+    <div className="lp" ref={pageRef}>
+
       <Navbar />
 
-      <main>
-        {/* HERO */}
-        <section className="lp-hero" id="home">
-          <div className="lp-glow" aria-hidden="true" />
+      <main className="lp-main">
 
-          <div className="lp-hero-copy">
-            <p className="lp-kicker">
-              <i />
-              Your cricket community, connected
-            </p>
+        {/* 01 — POSTER CAROUSEL */}
 
-            <h1>
-              Every ball.
-              <br />
-              Every run.
-              <br />
-              <span>Every record.</span>
-            </h1>
+        <PosterCarousel />
 
-            <p className="lp-lead">
-              Player statistics, live scores and tournament results
-              from your club, in one place that never loses a delivery.
-            </p>
+        {/* 02 — HEROES */}
 
-            <div className="lp-actions">
-              <a href="#live" className="lp-btn lp-btn-red">
-                See live scores
-              </a>
+        <section className="lp-heroes-section" id="heroes">
 
-              <Link to="/player-stats" className="lp-btn lp-btn-light">
-                Browse player stats
-              </Link>
-            </div>
-          </div>
+          <div className="lp-section-container lp-heroes-grid">
 
-          <div className="lp-hero-art" aria-hidden="true">
-            <svg viewBox="0 0 400 520" className="lp-field">
-              <defs>
-                <pattern
-                  id="lpMow"
-                  width="400"
-                  height="80"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <rect width="400" height="40" fill="#2a7248" />
-                  <rect y="40" width="400" height="40" fill="#2f7d4f" />
-                </pattern>
-              </defs>
+            <div className="lp-heroes-copy lp-reveal">
 
-              <rect
-                width="400"
-                height="520"
-                rx="26"
-                fill="url(#lpMow)"
-              />
-
-              <ellipse
-                cx="200"
-                cy="260"
-                rx="170"
-                ry="230"
-                fill="none"
-                stroke="#fff"
-                strokeOpacity=".35"
-                strokeWidth="2"
-                strokeDasharray="4 8"
-              />
-
-              <rect
-                x="170"
-                y="50"
-                width="60"
-                height="420"
-                rx="5"
-                fill="#d8b878"
-              />
-
-              <path
-                d="M165 90h70M165 430h70"
-                stroke="#fff"
-                strokeWidth="3"
-              />
-
-              <path
-                d="M188 78v24M200 78v24M212 78v24M188 418v24M200 418v24M212 418v24"
-                stroke="#0a1530"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-
-              <path
-                className="lp-trace lp-trace-1"
-                d="M200 96 L200 410"
-              />
-
-              <path
-                className="lp-trace lp-trace-2"
-                d="M200 410 Q 310 300 355 90"
-              />
-
-              <circle className="lp-ball-fly" r="9" />
-            </svg>
-
-            <span className="lp-chip lp-chip-a">
-              SIX <b>6</b>
-            </span>
-
-            <span className="lp-chip lp-chip-b">
-              Wicket <b>W</b>
-            </span>
-          </div>
-        </section>
-
-        {/* STATS */}
-        <section
-          className="lp-numbers"
-          ref={statsRef}
-          aria-label="Club numbers"
-        >
-          <Stat
-            value={1200}
-            suffix="+"
-            label="Matches scored"
-            seen={statsSeen}
-          />
-
-          <Stat
-            value={340}
-            label="Registered players"
-            seen={statsSeen}
-          />
-
-          <Stat
-            value={48}
-            label="Tournaments run"
-            seen={statsSeen}
-          />
-
-          <Stat
-            value={26500}
-            suffix="+"
-            label="Runs recorded"
-            seen={statsSeen}
-          />
-        </section>
-
-        {/* PLAYER STATS */}
-        <section className="lp-section" id="statistics">
-          <div className="lp-head">
-            <h2>Know every player's story.</h2>
-
-            <p>
-              Pick a player to see how their season is going.
-              Sample data shown.
-            </p>
-          </div>
-
-          <div className="lp-stats-panel">
-            <div className="lp-side">
-              <div className="lp-toggle" role="tablist">
-                {['batting', 'bowling'].map((m) => (
-                  <button
-                    key={m}
-                    role="tab"
-                    aria-selected={mode === m}
-                    className={mode === m ? 'is-on' : ''}
-                    onClick={() => {
-                      setMode(m)
-                      setIdx(0)
-                    }}
-                  >
-                    {m === 'batting' ? 'Batting' : 'Bowling'}
-                  </button>
-                ))}
-              </div>
-
-              <ul className="lp-players">
-                {players[mode].map((pl, i) => (
-                  <li key={pl.name}>
-                    <button
-                      className={i === idx ? 'is-on' : ''}
-                      onClick={() => setIdx(i)}
-                    >
-                      <span className="lp-avatar">
-                        {pl.name.split(' ')[1][0]}
-                      </span>
-
-                      <span>
-                        {pl.name}
-                        <small>{pl.role}</small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="lp-detail" key={mode + idx}>
-              <div className="lp-big">
-                <strong>{p.main.toLocaleString()}</strong>
-                <span>{p.label} this season</span>
-              </div>
-
-              {p.bars.map(([name, val, max]) => (
-                <div className="lp-bar" key={name}>
-                  <div>
-                    <span>{name}</span>
-                    <b>{val}</b>
-                  </div>
-
-                  <i>
-                    <u
-                      style={{
-                        width: `${Math.min(100, (val / max) * 100)}%`,
-                      }}
-                    />
-                  </i>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* LIVE */}
-        <section className="lp-live" id="live">
-          <div className="lp-live-inner">
-            <div className="lp-live-copy">
-              <span className="lp-pill">
-                <i />
-                No live match right now
+              <span className="lp-eyebrow">
+                <span className="lp-eyebrow-line" />
+                {heroes.eyebrow}
               </span>
 
-              <h2>Follow the match as it happens.</h2>
+              <h2>{heroes.title}</h2>
+
+              <p>{heroes.description}</p>
+
+              <Link to="/player-stats" className="lp-text-link">
+                Discover player statistics
+                <span>↗</span>
+              </Link>
+
+            </div>
+
+            <div className="lp-reveal lp-reveal-right">
+              <CricketAnimation />
+            </div>
+
+          </div>
+
+        </section>
+
+        {/* 03 — TOURNAMENT */}
+
+        <section className="lp-tournament-section" id="tournament">
+
+          <div className="lp-section-container lp-tournament-grid">
+
+            <div className="lp-tournament-copy lp-reveal">
+
+              <span className="lp-eyebrow lp-eyebrow-light">
+                <span className="lp-eyebrow-line" />
+                {tournament.eyebrow}
+              </span>
+
+              <span className="lp-tournament-status">
+                <i />
+                {tournament.status}
+              </span>
+
+              <h2>{tournament.title}</h2>
+
+              <h3>{tournament.name}</h3>
+
+              <p>{tournament.description}</p>
+
+              <Link
+                to={tournament.buttonLink}
+                className="lp-button lp-button-red"
+              >
+                {tournament.buttonText}
+                <span>↗</span>
+              </Link>
+
+            </div>
+
+            <div className="lp-tournament-art lp-reveal lp-reveal-right">
+
+              <div className="lp-tournament-orbit lp-orbit-one" />
+
+              <div className="lp-tournament-orbit lp-orbit-two" />
+
+              <div className="lp-tournament-monogram">
+                UCPL
+              </div>
+
+              <span className="lp-tournament-season">
+                THE NEXT CHAPTER
+              </span>
+
+            </div>
+
+          </div>
+
+        </section>
+
+        {/* 04 — TEAMS */}
+
+        <section className="lp-teams-section" id="teams">
+
+          <div className="lp-section-container">
+
+            <div className="lp-section-heading lp-reveal">
+
+              <div>
+
+                <span className="lp-eyebrow">
+                  <span className="lp-eyebrow-line" />
+                  THE LINE-UP
+                </span>
+
+                <h2>Eight teams. One community.</h2>
+
+              </div>
 
               <p>
-                When a tournament match begins, its score and
-                ball-by-ball updates appear here. The card shows
-                how it will look.
+                Meet the teams that bring the competition to life.
+                Team names and logos can be added here.
               </p>
 
-              <Link to="/live-scores" className="lp-btn lp-btn-red">
-                View all matches
-              </Link>
             </div>
 
-            <div className="lp-board" aria-label="Sample scoreboard">
-              <div className="lp-board-head">
-                <span>Sample match</span>
-                <span>Preview</span>
-              </div>
+            <div className="lp-teams-grid">
 
-              <div className="lp-board-score">
-                <div>
-                  <small>Royal Strikers</small>
-                  <strong>
-                    142<em>/4</em>
-                  </strong>
-                </div>
-
-                <div className="lp-board-over">
-                  <small>Overs</small>
-                  <b>14.3</b>
-                  <small>Run rate 9.79</small>
-                </div>
-              </div>
-
-              <div className="lp-over">
-                <span>This over</span>
-
-                <div className="lp-balls">
-                  {balls.map((b, i) => (
-                    <span
-                      key={i}
-                      className={`lp-ball ${
-                        b === 'W' ? 'is-wicket' : ''
-                      } ${
-                        b === '4' || b === '6'
-                          ? 'is-boundary'
-                          : ''
-                      }`}
-                    >
-                      {b}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* TOURNAMENTS */}
-        <section className="lp-section" id="tournaments">
-          <div className="lp-head">
-            <h2>Tournaments, fixtures and tables.</h2>
-
-            <p>
-              Members help run every event by entering and managing scores.
-            </p>
-          </div>
-
-          <div className="lp-tour">
-            <div className="lp-fixtures">
-              <h3>Upcoming fixtures</h3>
-
-              {fixtures.map((f) => (
-                <div className="lp-fixture" key={f.a + f.b}>
-                  <div>
-                    <b>{f.a}</b>
-                    <span>vs</span>
-                    <b>{f.b}</b>
-                  </div>
-
-                  <small>
-                    {f.when} · {f.tag}
-                  </small>
-                </div>
+              {TEAMS.map((team, index) => (
+                <TeamCard
+                  key={team.short}
+                  team={team}
+                  index={index}
+                />
               ))}
+
             </div>
 
-            <div className="lp-standings">
-              <h3>Points table</h3>
+          </div>
 
-              <table>
-                <thead>
-                  <tr>
-                    <th>Team</th>
-                    <th>P</th>
-                    <th>W</th>
-                    <th>Pts</th>
-                  </tr>
-                </thead>
+        </section>
 
-                <tbody>
-                  {table.map((r, i) => (
-                    <tr
-                      key={r[0]}
-                      className={i === 0 ? 'is-top' : ''}
-                    >
-                      <td>{r[0]}</td>
-                      <td>{r[1]}</td>
-                      <td>{r[2]}</td>
-                      <td>{r[3]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {/* 05 — MEMBERSHIP */}
+
+        <section className="lp-membership-section" id="membership">
+
+          <div className="lp-section-container lp-membership-inner">
+
+            <div className="lp-membership-copy lp-reveal">
+
+              <span className="lp-eyebrow lp-eyebrow-light">
+                YOUR CLUB. YOUR GAME.
+              </span>
+
+              <h2>{membership.title}</h2>
+
+              <p>{membership.description}</p>
+
             </div>
+
+            <div className="lp-membership-actions lp-reveal lp-reveal-right">
+
+              <Link
+                to={membership.signInLink}
+                className="lp-button lp-button-white"
+              >
+                {membership.signInText}
+                <span>→</span>
+              </Link>
+
+              <Link
+                to={membership.joinLink}
+                className="lp-button lp-button-outline"
+              >
+                {membership.joinText}
+                <span>↗</span>
+              </Link>
+
+            </div>
+
           </div>
+
         </section>
 
-        {/* MEMBERSHIP */}
-        <section className="lp-join" id="membership">
-          <div>
-            <h2>Ready to join the club?</h2>
-
-            <p>
-              Register your account. It is activated once an
-              administrator approves it.
-            </p>
-          </div>
-
-          <ol>
-            <li><b>1</b>Register</li>
-            <li><b>2</b>Get approved</li>
-            <li><b>3</b>Start playing</li>
-          </ol>
-
-          <div className="lp-join-cta">
-            <Link to="/register" className="lp-btn lp-btn-chalk">
-              Register as a member
-            </Link>
-
-            <span>
-              Already a member? <Link to="/login">Log in</Link>
-            </span>
-          </div>
-        </section>
       </main>
 
       <Footer />
+
     </div>
   )
 }

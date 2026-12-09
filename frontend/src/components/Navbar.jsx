@@ -1,8 +1,7 @@
+
 import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
-import './Navbar.css'
-
 import './Navbar.css'
 
 function Navbar() {
@@ -16,6 +15,7 @@ function Navbar() {
   const navLinks = [
     { label: 'Home', path: '/', end: true },
     { label: 'Players', path: '/players' },
+    { label: 'Teams', path: '/teams' },
     { label: 'Rankings', path: '/rankings' },
     { label: 'Live Scores', path: '/live-scores' },
     { label: 'Tournaments', path: '/tournaments' },
@@ -48,6 +48,8 @@ function Navbar() {
     <>
       <header className="bcc-navbar">
         <div className="bcc-navbar-inner">
+
+          {/* BRAND */}
           <Link to="/" className="bcc-brand" aria-label="BCCUC Home">
             <img
               src="/bccuc-logo.png"
@@ -57,6 +59,7 @@ function Navbar() {
             <span className="bcc-brand-name">BCCUC</span>
           </Link>
 
+          {/* NAVIGATION */}
           <nav className="bcc-nav-links" aria-label="Main navigation">
             {navLinks.map((item) => (
               <NavLink
@@ -72,6 +75,7 @@ function Navbar() {
             ))}
           </nav>
 
+          {/* AUTHENTICATION */}
           <div className="bcc-nav-auth">
             {isAuthenticated ? (
               <>
@@ -103,6 +107,7 @@ function Navbar() {
         </div>
       </header>
 
+      {/* LOGOUT CONFIRMATION MODAL */}
       {showLogoutModal && (
         <div
           className="bcc-logout-overlay"
