@@ -845,7 +845,17 @@ const getInningsState = async (inningsId) => {
         s.next_batting_position,
         s.last_event_number,
 
-        t.overs_per_innings
+        t.overs_per_innings,
+
+                (
+          SELECT (ie.payload->>'overNumber')::integer
+          FROM innings_events ie
+          WHERE ie.innings_id = i.id
+            AND ie.event_type = 'activate_power_play'
+            AND ie.undone_at IS NULL
+          ORDER BY ie.event_number DESC
+          LIMIT 1
+        ) AS power_play_over_number
 
       FROM innings i
       JOIN innings_state s ON s.innings_id = i.id
@@ -941,8 +951,16 @@ const getLiveMatches = async () => {
               'wides', i.wides,
               'noBalls', i.no_balls,
               'penaltyRuns', i.penalty_runs,
-              'isCompleted', i.is_completed
-            )
+              'isCompleted', i.is_completed,
+              'powerPlayOverNumber', (
+                SELECT (ie.payload->>'overNumber')::integer
+                FROM innings_events ie
+                WHERE ie.innings_id = i.id
+                  AND ie.event_type = 'activate_power_play'
+                  AND ie.undone_at IS NULL
+                ORDER BY ie.event_number DESC
+                LIMIT 1
+              )
             ORDER BY i.innings_number
           ),
           '[]'::json
@@ -1079,6 +1097,15 @@ const getMatchScorecard = async (matchId) => {
     `
       SELECT
         i.*,
+                (
+          SELECT (ie.payload->>'overNumber')::integer
+          FROM innings_events ie
+          WHERE ie.innings_id = i.id
+            AND ie.event_type = 'activate_power_play'
+            AND ie.undone_at IS NULL
+          ORDER BY ie.event_number DESC
+          LIMIT 1
+        ) AS power_play_over_number,
         batting_team.name AS batting_team_name,
         bowling_team.name AS bowling_team_name
       FROM innings i
@@ -1152,7 +1179,12 @@ const getMatchScorecard = async (matchId) => {
         WITH active_deliveries AS (
           SELECT
             d.*,
-            SUM(d.total_runs) OVER (
+            SUM(
+  COALESCE(
+    (e.payload->>'adjustedTeamRuns')::integer,
+    d.total_runs
+  )
+) OVER (
               ORDER BY d.delivery_number
               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
             ) AS team_score
@@ -1885,8 +1917,37 @@ const recordDelivery = async ({
 
     const deliveryNumber = Number(numberResult.rows[0].next_number);
 
-    // Calculate the new score.
-    const newTotalRuns = runsBefore + delivery.totalRuns;
+        // Check whether this delivery belongs to the active Power Play over.
+    const powerPlayEventResult = await client.query(
+      `
+        SELECT payload
+        FROM innings_events
+        WHERE innings_id = $1
+          AND event_type = 'activate_power_play'
+          AND undone_at IS NULL
+        ORDER BY event_number DESC
+        LIMIT 1
+      `,
+      [inningsId]
+    );
+
+    const powerPlayPayload =
+      powerPlayEventResult.rows.length > 0
+        ? typeof powerPlayEventResult.rows[0].payload === "string"
+          ? JSON.parse(powerPlayEventResult.rows[0].payload)
+          : powerPlayEventResult.rows[0].payload
+        : null;
+
+    const isPowerPlayDelivery =
+      Number(powerPlayPayload?.overNumber) === overNumber;
+
+    // Double team runs and deduct five runs for a Power Play wicket.
+    const adjustedTeamRuns =
+      delivery.totalRuns * (isPowerPlayDelivery ? 2 : 1) -
+      (isPowerPlayDelivery && dismissalType !== null ? 5 : 0);
+
+    // Calculate the new team score.
+    const newTotalRuns = runsBefore + adjustedTeamRuns;
     const newWickets =
       wicketsBefore + (dismissalType !== null ? 1 : 0);
 
@@ -2157,7 +2218,7 @@ const recordDelivery = async ({
       `,
       [
         inningsId,
-        delivery.totalRuns,
+        adjustedTeamRuns,
         dismissalType !== null ? 1 : 0,
         delivery.isLegalDelivery ? 1 : 0,
         byes,
@@ -2351,6 +2412,8 @@ DO UPDATE SET
       noBalls,
       penaltyRuns,
       totalRuns: delivery.totalRuns,
+      isPowerPlayDelivery,
+      adjustedTeamRuns,
       bowlerRunsConceded: delivery.bowlerRunsConceded,
       runsCompleted,
       battersCrossed,
@@ -2435,6 +2498,207 @@ DO UPDATE SET
       inningsCompleted: completed,
       targetReached,
       matchResult,
+    };
+  });
+};
+
+const activatePowerPlay = async ({
+  inningsId,
+  actorMemberId = null,
+  actorLabel = "Approved member",
+}) => {
+  validateId(inningsId, "Innings ID");
+
+  if (actorMemberId) {
+    validateId(actorMemberId, "Actor member ID");
+  }
+
+  return withTransaction(async (client) => {
+    const stateResult = await client.query(
+      `
+        SELECT
+          i.id AS innings_id,
+          i.match_id,
+          i.total_runs,
+          i.wickets,
+          i.legal_balls,
+          i.is_completed,
+          i.innings_type,
+          s.striker_id,
+          s.non_striker_id,
+          s.current_bowler_id,
+          s.next_batting_position,
+          s.last_event_number,
+          m.status AS match_status,
+          t.overs_per_innings
+        FROM innings i
+        JOIN innings_state s ON s.innings_id = i.id
+        JOIN matches m ON m.id = i.match_id
+        JOIN tournaments t ON t.id = m.tournament_id
+        WHERE i.id = $1
+        FOR UPDATE OF i, s, m
+      `,
+      [inningsId]
+    );
+
+    if (stateResult.rowCount !== 1) {
+      throw new Error("Innings or scoring state not found.");
+    }
+
+    const current = stateResult.rows[0];
+
+    if (current.innings_type !== "regular") {
+      throw new Error("Power Play is available only in regular innings.");
+    }
+
+    if (current.is_completed) {
+      throw new Error("This innings has already been completed.");
+    }
+
+    if (current.match_status !== "in_progress") {
+      throw new Error("The match is not currently in progress.");
+    }
+
+    const legalBalls = Number(current.legal_balls);
+    const oversLimit = Number(current.overs_per_innings);
+
+    if (
+      !Number.isInteger(oversLimit) ||
+      oversLimit < 1 ||
+      legalBalls >= oversLimit * 6
+    ) {
+      throw new Error("There are no remaining overs for Power Play.");
+    }
+
+    const overNumber = Math.floor(legalBalls / 6) + 1;
+
+    const existingPowerPlay = await client.query(
+      `
+        SELECT id
+        FROM innings_events
+        WHERE innings_id = $1
+          AND event_type = 'activate_power_play'
+          AND undone_at IS NULL
+        LIMIT 1
+      `,
+      [inningsId]
+    );
+
+    if (existingPowerPlay.rowCount > 0) {
+      throw new Error("Power Play has already been activated in this innings.");
+    }
+
+    const existingDelivery = await client.query(
+      `
+        SELECT 1
+        FROM deliveries d
+        JOIN innings_events e
+          ON e.delivery_id = d.id
+        WHERE d.innings_id = $1
+          AND d.over_number = $2
+          AND e.undone_at IS NULL
+        LIMIT 1
+      `,
+      [inningsId, overNumber]
+    );
+
+    if (existingDelivery.rowCount > 0) {
+      throw new Error(
+        "Power Play must be activated before the first delivery of the over."
+      );
+    }
+
+    const eventNumber = Number(current.last_event_number) + 1;
+
+    const state = {
+      strikerId: current.striker_id,
+      nonStrikerId: current.non_striker_id,
+      currentBowlerId: current.current_bowler_id,
+      nextBattingPosition: Number(current.next_batting_position),
+      totalRuns: Number(current.total_runs),
+      wickets: Number(current.wickets),
+      legalBalls,
+    };
+
+    const payload = {
+      overNumber,
+      activated: true,
+    };
+
+    await client.query(
+      `
+        UPDATE innings_state
+        SET
+          last_event_number = $2,
+          updated_at = NOW()
+        WHERE innings_id = $1
+      `,
+      [inningsId, eventNumber]
+    );
+
+    await client.query(
+      `
+        INSERT INTO innings_events (
+          innings_id,
+          event_number,
+          event_type,
+          payload,
+          before_state,
+          after_state,
+          actor_member_id
+        )
+        VALUES (
+          $1, $2, 'activate_power_play',
+          $3::jsonb, $4::jsonb, $5::jsonb, $6
+        )
+      `,
+      [
+        inningsId,
+        eventNumber,
+        JSON.stringify(payload),
+        JSON.stringify(state),
+        JSON.stringify(state),
+        actorMemberId,
+      ]
+    );
+
+    await client.query(
+      `
+        INSERT INTO score_audit_logs (
+          match_id,
+          actor_member_id,
+          actor_label,
+          action,
+          entity_type,
+          entity_id,
+          old_data,
+          new_data
+        )
+        VALUES (
+          $1, $2, $3, 'activate_power_play',
+          'innings', $4, $5::jsonb, $6::jsonb
+        )
+      `,
+      [
+        current.match_id,
+        actorMemberId,
+        actorLabel,
+        inningsId,
+        JSON.stringify({ powerPlayActive: false }),
+        JSON.stringify({
+          ...payload,
+          powerPlayActive: true,
+          state,
+        }),
+      ]
+    );
+
+    return {
+      inningsId,
+      powerPlayActive: true,
+      overNumber,
+      eventNumber,
+      state,
     };
   });
 };
@@ -3356,6 +3620,7 @@ const undoLastEvent = async ({
   "change_batter",
   "swap_ends",
   "complete_innings",
+  "activate_power_play",
 ].includes(
     event.event_type
   )
@@ -3393,6 +3658,10 @@ const undoLastEvent = async ({
       const noBalls = Number(delivery.no_balls);
       const penaltyRuns = Number(delivery.penalty_runs);
       const totalRuns = Number(delivery.total_runs);
+      const teamRunsToReverse =
+        eventPayload.adjustedTeamRuns !== undefined
+          ? Number(eventPayload.adjustedTeamRuns)
+          : totalRuns;
       const bowlerRunsConceded = Number(
         delivery.bowler_runs_conceded
       );
@@ -3427,7 +3696,7 @@ const undoLastEvent = async ({
         `,
         [
           inningsId,
-          totalRuns,
+          teamRunsToReverse,
           dismissalType !== null ? 1 : 0,
           legalBall,
           byes,
@@ -3811,6 +4080,7 @@ module.exports = {
   getLiveMatches,
   getMatchScorecard,
   recordDelivery,
+  activatePowerPlay,
   changeBowler,
   changeBatter,
   swapEnds,

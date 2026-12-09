@@ -7,6 +7,7 @@ const {
   getPlayerOfMatchRecommendations,
   selectPlayerOfMatch,
   changeBowler: changeBowlerService,
+  activatePowerPlay: activatePowerPlayService,
   changeBatter: changeBatterService,
   swapEnds: swapEndsService,
   undoLastEvent: undoLastEventService,
@@ -197,6 +198,33 @@ const addDelivery = async (req, res, next) => {
   }
 };
 
+// Approved members: activate the innings Power Play.
+const activatePowerPlay = async (req, res, next) => {
+  try {
+    const inningsId = req.params.inningsId;
+
+    const result = await activatePowerPlayService({
+      inningsId,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(
+      req,
+      "activate_power_play",
+      inningsId,
+      result
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Power Play activated successfully.",
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
 // Approved members: change the bowler.
 const changeBowler = async (req, res, next) => {
   try {
@@ -335,6 +363,7 @@ module.exports = {
   getPublicInningsState,
   startInnings,
   addDelivery,
+  activatePowerPlay,
   changeBowler,
   changeBatter,
   swapEnds,

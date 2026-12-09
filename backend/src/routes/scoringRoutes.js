@@ -4,6 +4,7 @@ const {
   getPublicInningsState,
   startInnings,
   addDelivery,
+  activatePowerPlay,
   changeBowler,
   changeBatter,
   swapEnds,
@@ -61,6 +62,13 @@ router.post(
   "/innings/:inningsId/deliveries",
   requireAuth,
   addDelivery
+);
+
+// Approved members only: activate the innings Power Play.
+router.post(
+  "/innings/:inningsId/power-play",
+  requireAuth,
+  activatePowerPlay
 );
 
 router.patch(
