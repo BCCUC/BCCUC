@@ -281,7 +281,233 @@ const getTournamentByIdentifier = async (identifier) => {
   };
 };
 
+const getTournamentStandings = async (identifier) => {
+  const tournamentResult = await pool.query(
+    `SELECT
+       id,
+       name,
+       season_name,
+       overs_per_innings
+     FROM tournaments
+     WHERE id::text = $1
+     LIMIT 1`,
+    [identifier]
+  );
+
+  if (tournamentResult.rows.length === 0) {
+    return null;
+  }
+
+  const tournament = tournamentResult.rows[0];
+
+  const standingsResult = await pool.query(
+    `WITH participants AS (
+       SELECT
+         tt.team_id,
+         tt.group_name,
+         tm.name AS team_name,
+         tm.short_name,
+         tm.logo_url
+       FROM tournament_teams tt
+       JOIN teams tm ON tm.id = tt.team_id
+       WHERE tt.tournament_id = $1
+     ),
+
+     completed_matches AS (
+       SELECT
+         m.id AS match_id,
+         m.winner_team_id,
+         mt.team_id
+       FROM matches m
+       JOIN match_teams mt ON mt.match_id = m.id
+       WHERE m.tournament_id = $1
+         AND m.match_type = 'league'
+         AND m.status = 'completed'
+         AND m.winner_team_id IS NOT NULL
+     ),
+
+     match_stats AS (
+       SELECT
+         team_id,
+         COUNT(DISTINCT match_id)::int AS played,
+         COUNT(DISTINCT match_id) FILTER (
+           WHERE winner_team_id = team_id
+         )::int AS won
+       FROM completed_matches
+       GROUP BY team_id
+     ),
+
+     batting_stats AS (
+       SELECT
+         i.batting_team_id AS team_id,
+         SUM(i.total_runs)::bigint AS runs_scored,
+         SUM(
+           CASE
+             WHEN i.wickets >= 10
+               THEN t.overs_per_innings * 6
+             ELSE i.legal_balls
+           END
+         )::bigint AS balls_faced
+       FROM innings i
+       JOIN matches m ON m.id = i.match_id
+       JOIN tournaments t ON t.id = m.tournament_id
+       WHERE m.tournament_id = $1
+         AND m.match_type = 'league'
+         AND m.status = 'completed'
+         AND i.innings_type = 'regular'
+         AND i.is_completed = TRUE
+       GROUP BY i.batting_team_id
+     ),
+
+         bowling_stats AS (
+      SELECT
+        i.bowling_team_id AS team_id,
+        SUM(i.total_runs)::bigint AS runs_conceded,
+        SUM(
+          CASE
+            WHEN i.wickets >= 10
+              THEN t.overs_per_innings * 6
+            ELSE i.legal_balls
+          END
+        )::bigint AS balls_bowled
+      FROM innings i
+      JOIN matches m ON m.id = i.match_id
+      JOIN tournaments t ON t.id = m.tournament_id
+      WHERE m.tournament_id = $1
+        AND m.match_type = 'league'
+        AND m.status = 'completed'
+        AND i.innings_type = 'regular'
+        AND i.is_completed = TRUE
+      GROUP BY i.bowling_team_id
+    )
+
+     SELECT
+       p.team_id,
+       p.team_name,
+       p.short_name,
+       p.logo_url,
+       p.group_name,
+       COALESCE(ms.played, 0)::int AS played,
+       COALESCE(ms.won, 0)::int AS won,
+       (
+         COALESCE(ms.played, 0) - COALESCE(ms.won, 0)
+       )::int AS lost,
+       (COALESCE(ms.won, 0) * 2)::int AS points,
+       COALESCE(bs.runs_scored, 0)::bigint AS runs_scored,
+       COALESCE(bs.balls_faced, 0)::bigint AS balls_faced,
+       COALESCE(bws.runs_conceded, 0)::bigint AS runs_conceded,
+       COALESCE(bws.balls_bowled, 0)::bigint AS balls_bowled
+     FROM participants p
+     LEFT JOIN match_stats ms ON ms.team_id = p.team_id
+     LEFT JOIN batting_stats bs ON bs.team_id = p.team_id
+     LEFT JOIN bowling_stats bws ON bws.team_id = p.team_id
+     ORDER BY p.group_name, p.team_name`,
+    [tournament.id]
+  );
+
+  const rows = standingsResult.rows;
+
+  const groupCounts = {
+    "Group A": rows.filter((row) => row.group_name === "Group A").length,
+    "Group B": rows.filter((row) => row.group_name === "Group B").length,
+  };
+
+  if (
+    rows.length !== 8 ||
+    groupCounts["Group A"] !== 4 ||
+    groupCounts["Group B"] !== 4
+  ) {
+    const error = new Error(
+      "Standings require exactly eight registered teams: four in Group A and four in Group B."
+    );
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const formatOvers = (balls) => {
+    const totalBalls = Number(balls);
+
+    return `${Math.floor(totalBalls / 6)}.${totalBalls % 6}`;
+  };
+
+  const calculateRunRate = (runs, balls) => {
+    const totalBalls = Number(balls);
+
+    if (totalBalls === 0) {
+      return 0;
+    }
+
+    return Number(runs) / (totalBalls / 6);
+  };
+
+  const groups = ["Group A", "Group B"].map((groupName) => {
+    const groupStandings = rows
+      .filter((row) => row.group_name === groupName)
+      .map((row) => {
+        const runsScored = Number(row.runs_scored);
+        const ballsFaced = Number(row.balls_faced);
+        const runsConceded = Number(row.runs_conceded);
+        const ballsBowled = Number(row.balls_bowled);
+
+        const scoringRate = calculateRunRate(runsScored, ballsFaced);
+        const concedingRate = calculateRunRate(
+          runsConceded,
+          ballsBowled
+        );
+
+        const rawNetRunRate = scoringRate - concedingRate;
+
+        return {
+          teamId: row.team_id,
+          teamName: row.team_name,
+          shortName: row.short_name,
+          logoUrl: row.logo_url,
+          played: Number(row.played),
+          won: Number(row.won),
+          lost: Number(row.lost),
+          points: Number(row.points),
+          runsScored,
+          oversFaced: formatOvers(ballsFaced),
+          runsConceded,
+          oversBowled: formatOvers(ballsBowled),
+          netRunRate: Number(rawNetRunRate.toFixed(3)),
+          rawNetRunRate,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.points - a.points ||
+          b.rawNetRunRate - a.rawNetRunRate ||
+          a.teamName.localeCompare(b.teamName)
+      )
+      .map((team, index) => {
+        const { rawNetRunRate, ...publicTeam } = team;
+
+        return {
+          position: index + 1,
+          ...publicTeam,
+        };
+      });
+
+    return {
+      groupName,
+      standings: groupStandings,
+    };
+  });
+
+  return {
+    tournament: {
+      id: tournament.id,
+      name: tournament.name,
+      seasonName: tournament.season_name,
+      oversPerInnings: tournament.overs_per_innings,
+    },
+    groups,
+  };
+};
+
 module.exports = {
   getTournaments,
   getTournamentByIdentifier,
+  getTournamentStandings,
 };

@@ -1,6 +1,7 @@
 const {
   getTournaments,
   getTournamentByIdentifier,
+  getTournamentStandings,
 } = require("../services/tournamentService");
 
 const handleTournamentError = (res, error) => {
@@ -64,7 +65,38 @@ const getPublicTournamentDetails = async (req, res) => {
   }
 };
 
+// GET /api/tournaments/:tournamentId/standings
+const getPublicTournamentStandings = async (req, res) => {
+  try {
+    const { tournamentId } = req.params;
+
+    const result = await getTournamentStandings(tournamentId);
+
+    if (!result) {
+      return res.status(404).json({
+        success: false,
+        message: "Tournament not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    if (error.statusCode === 409) {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    return handleTournamentError(res, error);
+  }
+};
+
 module.exports = {
   getPublicTournaments,
   getPublicTournamentDetails,
+  getPublicTournamentStandings,
 };
