@@ -548,6 +548,9 @@ const startInnings = async ({
       `
         SELECT
           m.id,
+          m.tournament_id,
+          m.match_number,
+          m.match_type,
           m.status,
           m.batting_first_team_id,
           t.overs_per_innings
@@ -604,6 +607,54 @@ const startInnings = async ({
 
     if (existingResult.rowCount > 0) {
       throw new Error("This innings has already been started.");
+    }
+
+    // Enforce opening-pair rules across league matches in this tournament.
+    if (match.match_type === "league" && inningsType === "regular") {
+      const previousOpeningsResult = await client.query(
+        `
+          SELECT
+            m.match_number,
+            e.payload->>'strikerId' AS striker_id,
+            e.payload->>'nonStrikerId' AS non_striker_id
+          FROM matches m
+          JOIN innings i
+            ON i.match_id = m.id
+           AND i.innings_type = 'regular'
+           AND i.batting_team_id = $2
+          JOIN innings_events e
+            ON e.innings_id = i.id
+           AND e.event_type = 'start_innings'
+           AND e.undone_at IS NULL
+          WHERE m.tournament_id = $1
+            AND m.match_type = 'league'
+            AND m.match_number < $3
+          ORDER BY m.match_number DESC
+        `,
+        [match.tournament_id, battingTeamId, match.match_number]
+      );
+
+      const previousOpenings = previousOpeningsResult.rows;
+
+      const proposedPair = [strikerId, nonStrikerId].sort();
+
+      const repeatedPair = previousOpenings.some((opening) => {
+        const previousPair = [
+          opening.striker_id,
+          opening.non_striker_id,
+        ].sort();
+
+        return (
+          previousPair[0] === proposedPair[0] &&
+          previousPair[1] === proposedPair[1]
+        );
+      });
+
+      if (repeatedPair) {
+        throw new Error(
+          "This opening pair has already opened in an earlier league match. Choose a different pair."
+        );
+      }
     }
 
     // Verify that the opening batters and bowler are in the match squads.
