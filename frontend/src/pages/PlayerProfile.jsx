@@ -1,72 +1,76 @@
+
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import './PlayerProfile.css'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import './PlayerProfile.css'
+
+// ==========================================
+// PLAYER DATA
+// Keep IDs and details in sync with PlayerStats.
+// Replace this sample data with API data later.
+// ==========================================
 
 const players = [
   {
     id: 'player-001',
-    slug: 'a-perera',
     name: 'A. Perera',
-    fullName: 'Ashen Perera',
-    role: 'Opening batter',
+    fullName: 'Amal Perera',
+    role: 'Batter',
     team: 'Royal Strikers',
     season: '2026',
     batting: {
+      matches: 12,
       runs: 1248,
-      matches: 22,
       average: 48.2,
       strikeRate: 136,
       highest: 112,
       fifties: 9,
-      hundreds: 1,
+      hundreds: 2,
     },
     bowling: {
-      wickets: 4,
-      economy: 7.8,
-      average: 28.5,
-      best: '2/18',
+      wickets: 2,
+      economy: 8.4,
+      average: 31.5,
+      best: '1/18',
     },
   },
   {
     id: 'player-002',
-    slug: 'r-khan',
     name: 'R. Khan',
-    fullName: 'Rahul Khan',
-    role: 'Middle order batter',
+    fullName: 'Rizwan Khan',
+    role: 'Batter',
     team: 'City Blazers',
     season: '2026',
     batting: {
+      matches: 11,
       runs: 934,
-      matches: 20,
       average: 39.1,
       strikeRate: 151,
-      highest: 96,
+      highest: 98,
       fifties: 6,
       hundreds: 0,
     },
     bowling: {
-      wickets: 23,
-      economy: 6.9,
-      average: 18.4,
-      best: '4/21',
+      wickets: 1,
+      economy: 9.2,
+      average: 42,
+      best: '1/24',
     },
   },
   {
     id: 'player-003',
-    slug: 's-mehta',
     name: 'S. Mehta',
-    fullName: 'Sahil Mehta',
+    fullName: 'Sanjay Mehta',
     role: 'All-rounder',
-    team: 'Harbour XI',
+    team: 'Royal Strikers',
     season: '2026',
     batting: {
+      matches: 10,
       runs: 612,
-      matches: 18,
       average: 31.4,
       strikeRate: 128,
-      highest: 78,
+      highest: 76,
       fifties: 3,
       hundreds: 0,
     },
@@ -74,23 +78,22 @@ const players = [
       wickets: 23,
       economy: 7.4,
       average: 24.6,
-      best: '3/22',
+      best: '3/19',
     },
   },
   {
     id: 'player-004',
-    slug: 'd-fernando',
     name: 'D. Fernando',
-    fullName: 'Dasun Fernando',
-    role: 'Fast bowler',
-    team: 'Northside CC',
+    fullName: 'Dilan Fernando',
+    role: 'Bowler',
+    team: 'Harbour XI',
     season: '2026',
     batting: {
-      runs: 205,
-      matches: 19,
-      average: 20.5,
-      strikeRate: 118,
-      highest: 42,
+      matches: 12,
+      runs: 156,
+      average: 15.6,
+      strikeRate: 105.4,
+      highest: 32,
       fifties: 0,
       hundreds: 0,
     },
@@ -98,24 +101,23 @@ const players = [
       wickets: 54,
       economy: 6.8,
       average: 17.3,
-      best: '5/19',
+      best: '5/21',
     },
   },
   {
     id: 'player-005',
-    slug: 't-rao',
     name: 'T. Rao',
     fullName: 'Tarun Rao',
-    role: 'Spinner',
-    team: 'Royal Strikers',
+    role: 'Bowler',
+    team: 'Northside CC',
     season: '2026',
     batting: {
-      runs: 310,
-      matches: 17,
-      average: 25.8,
-      strikeRate: 119,
-      highest: 61,
-      fifties: 2,
+      matches: 9,
+      runs: 84,
+      average: 12,
+      strikeRate: 96.5,
+      highest: 21,
+      fifties: 0,
       hundreds: 0,
     },
     bowling: {
@@ -127,30 +129,31 @@ const players = [
   },
   {
     id: 'player-006',
-    slug: 'm-silva',
     name: 'M. Silva',
     fullName: 'Milan Silva',
     role: 'All-rounder',
-    team: 'Harbour XI',
+    team: 'City Blazers',
     season: '2025',
     batting: {
-      runs: 421,
-      matches: 13,
-      average: 35.08,
-      strikeRate: 127.96,
-      highest: 74,
-      fifties: 3,
+      matches: 8,
+      runs: 428,
+      average: 35.7,
+      strikeRate: 132.5,
+      highest: 81,
+      fifties: 4,
       hundreds: 0,
     },
     bowling: {
-      wickets: 15,
-      economy: 7.2,
-      average: 21.6,
-      best: '3/16',
+      wickets: 18,
+      economy: 7.1,
+      average: 22.4,
+      best: '3/22',
     },
   },
 ]
 
+// Sample recent match records.
+// These are illustrative, not verified player-specific results.
 const recentMatches = [
   {
     opponent: 'City Blazers',
@@ -182,14 +185,14 @@ const recentMatches = [
   },
 ]
 
-// Automatically selects icons according to the player's role.
-const getRoleIcons = (role = '') => {
+// ==========================================
+// ROLE ICONS
+// ==========================================
+
+function getRoleIcons(role = '') {
   const normalized = role.toLowerCase().replace(/[\s_-]/g, '')
 
-  if (
-    normalized.includes('wicketkeeper') ||
-    normalized.includes('wicketkeeping')
-  ) {
+  if (normalized.includes('wicketkeeper')) {
     return ['gloves', 'bat']
   }
 
@@ -197,17 +200,11 @@ const getRoleIcons = (role = '') => {
     return ['bat', 'ball']
   }
 
-  if (
-    normalized.includes('batter') ||
-    normalized.includes('batsman')
-  ) {
+  if (normalized.includes('batter')) {
     return ['bat']
   }
 
-  if (
-    normalized.includes('bowler') ||
-    normalized.includes('spinner')
-  ) {
+  if (normalized.includes('bowler') || normalized.includes('spinner')) {
     return ['ball']
   }
 
@@ -220,33 +217,26 @@ function RoleIcons({ role }) {
   if (!icons.length) return null
 
   return (
-    <span
-      className="pp-role-icons"
-      aria-label={`${role} equipment`}
-    >
-      {icons.map((type) => (
+    <span className="pp-role-icons" aria-label={`${role} equipment`}>
+      {icons.map(type => (
         <span
           key={type}
           className={`pp-role-icon pp-role-icon--${type}`}
-          title={
-            type === 'bat'
-              ? 'Batsman'
-              : type === 'ball'
-                ? 'Bowler'
-                : 'Wicketkeeper'
-          }
+          title={type === 'bat' ? 'Batter' : type === 'ball' ? 'Bowler' : 'Wicketkeeper'}
           aria-hidden="true"
         >
           {type === 'bat' && '🏏'}
           {type === 'gloves' && '🧤'}
-          {type === 'ball' && (
-            <span className="pp-cricket-ball" />
-          )}
+          {type === 'ball' && <span className="pp-cricket-ball" />}
         </span>
       ))}
     </span>
   )
 }
+
+// ==========================================
+// STAT CARD
+// ==========================================
 
 function StatCard({ label, value, note }) {
   return (
@@ -258,13 +248,15 @@ function StatCard({ label, value, note }) {
   )
 }
 
+// ==========================================
+// MAIN PLAYER PROFILE
+// ==========================================
+
 function PlayerProfile() {
   const { id } = useParams()
   const [activeTab, setActiveTab] = useState('batting')
 
-  const player = players.find(
-    (item) => item.id === id || item.slug === id
-  )
+  const player = players.find(item => item.id === id)
 
   if (!player) {
     return (
@@ -276,18 +268,20 @@ function PlayerProfile() {
           <h1>Player not found.</h1>
           <p>We couldn't find a player matching this profile.</p>
 
-          <Link to="/player-stats" className="lp-btn lp-btn-red">
+          <Link to="/player-stats" className="pp-btn pp-btn-red">
             Browse player statistics
           </Link>
         </main>
+
+        <Footer />
       </div>
     )
   }
 
   const initials = player.name
-    .replaceAll('.', '')
+    .replace(/\./g, '')
     .split(' ')
-    .map((part) => part[0])
+    .map(part => part[0])
     .join('')
     .slice(0, 2)
 
@@ -298,36 +292,50 @@ function PlayerProfile() {
       <Navbar />
 
       <main>
+
+        {/* HERO */}
+
         <section className="pp-hero">
           <div className="pp-hero-glow" aria-hidden="true" />
 
           <div className="pp-container pp-hero-content">
+
             <Link to="/player-stats" className="pp-back-link">
               ← Back to player statistics
             </Link>
 
             <div className="pp-player-heading">
-              <div className="pp-avatar">{initials}</div>
+
+              <div className={`pp-avatar pp-avatar-${player.role.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
+                {initials}
+              </div>
 
               <div className="pp-player-info">
-                <span className="pp-kicker">PLAYER PROFILE</span>
+
+                <span className="pp-kicker">
+                  BCCUC PLAYER PROFILE
+                </span>
 
                 <h1 className="pp-player-name">
                   {player.fullName}
-                  <span className="pp-name-period">.</span>
+                  <span>.</span>
                 </h1>
 
-                <p>
-                  {player.team} <i /> {player.role}
+                <p className="pp-player-meta">
+                  {player.team}
+                  <i />
+                  {player.role}
                 </p>
 
                 <div className="pp-player-tags">
                   <span>{player.season} Season</span>
                   <span>Club Player</span>
                 </div>
+
               </div>
 
               <div className="pp-hero-right">
+
                 <div className="pp-equipment-display">
                   <RoleIcons role={player.role} />
                 </div>
@@ -336,12 +344,17 @@ function PlayerProfile() {
                   <span>PLAYER RECORD</span>
                   <strong>{player.id.toUpperCase()}</strong>
                 </div>
+
               </div>
+
             </div>
           </div>
         </section>
 
+        {/* SEASON OVERVIEW */}
+
         <section className="pp-container pp-content">
+
           <div className="pp-section-heading">
             <div>
               <span className="pp-kicker">SEASON OVERVIEW</span>
@@ -349,11 +362,12 @@ function PlayerProfile() {
             </div>
 
             <span className="pp-season">
-              {player.season} season
+              {player.season} Season
             </span>
           </div>
 
           <div className="pp-overview-grid">
+
             <StatCard
               label="Matches played"
               value={player.batting.matches}
@@ -375,12 +389,17 @@ function PlayerProfile() {
             <StatCard
               label="Wickets"
               value={player.bowling.wickets}
-              note="Career wickets"
+              note="Wickets taken"
             />
+
           </div>
 
+          {/* BATTING AND BOWLING */}
+
           <section className="pp-performance">
+
             <div className="pp-section-heading pp-performance-heading">
+
               <div>
                 <span className="pp-kicker">
                   PERFORMANCE BREAKDOWN
@@ -388,11 +407,8 @@ function PlayerProfile() {
                 <h2>On the field.</h2>
               </div>
 
-              <div
-                className="pp-toggle"
-                role="tablist"
-                aria-label="Performance type"
-              >
+              <div className="pp-toggle" role="tablist" aria-label="Performance type">
+
                 <button
                   type="button"
                   role="tab"
@@ -412,22 +428,22 @@ function PlayerProfile() {
                 >
                   Bowling
                 </button>
+
               </div>
             </div>
 
             {isBatting ? (
+
               <div className="pp-detail-grid">
+
                 <article className="pp-feature-stat">
                   <span>Total runs</span>
-
-                  <strong>
-                    {player.batting.runs.toLocaleString('en-IN')}
-                  </strong>
-
+                  <strong>{player.batting.runs.toLocaleString('en-IN')}</strong>
                   <small>Runs this season</small>
                 </article>
 
                 <div className="pp-detail-list">
+
                   <div>
                     <span>Highest score</span>
                     <strong>{player.batting.highest}</strong>
@@ -452,19 +468,22 @@ function PlayerProfile() {
                     <span>Centuries</span>
                     <strong>{player.batting.hundreds}</strong>
                   </div>
+
                 </div>
               </div>
+
             ) : (
+
               <div className="pp-detail-grid">
-                <article className="pp-feature-stat">
+
+                <article className="pp-feature-stat pp-feature-green">
                   <span>Total wickets</span>
-
                   <strong>{player.bowling.wickets}</strong>
-
-                  <small>Wickets this season</small>
+                  <small>Wickets taken this season</small>
                 </article>
 
                 <div className="pp-detail-list">
+
                   <div>
                     <span>Best bowling</span>
                     <strong>{player.bowling.best}</strong>
@@ -484,23 +503,32 @@ function PlayerProfile() {
                     <span>Matches played</span>
                     <strong>{player.batting.matches}</strong>
                   </div>
+
                 </div>
               </div>
             )}
+
           </section>
 
+          {/* RECENT MATCHES */}
+
           <section className="pp-recent">
+
             <div className="pp-section-heading">
               <div>
                 <span className="pp-kicker">MATCH HISTORY</span>
                 <h2>Recent performances.</h2>
               </div>
 
-              <span className="pp-sample-tag">Sample data</span>
+              <span className="pp-sample-tag">
+                Sample data
+              </span>
             </div>
 
             <div className="pp-table-wrap">
+
               <table className="pp-table">
+
                 <thead>
                   <tr>
                     <th>Opponent</th>
@@ -513,37 +541,45 @@ function PlayerProfile() {
 
                 <tbody>
                   {recentMatches.map((match, index) => (
+
                     <tr key={`${match.opponent}-${index}`}>
+
                       <td>{match.opponent}</td>
                       <td>{match.date}</td>
+
                       <td>
-                        <span
-                          className={`pp-result ${match.result.toLowerCase()}`}
-                        >
+                        <span className={`pp-result ${match.result.toLowerCase()}`}>
                           {match.result}
                         </span>
                       </td>
+
                       <td>{match.runs}</td>
                       <td>{match.wickets}</td>
+
                     </tr>
+
                   ))}
                 </tbody>
+
               </table>
+
             </div>
           </section>
 
+          {/* BOTTOM BUTTONS */}
+
           <div className="pp-bottom-actions">
-            <Link
-              to="/player-stats"
-              className="lp-btn pp-btn-outline"
-            >
+
+            <Link to="/player-stats" className="pp-btn pp-btn-outline">
               ← All player statistics
             </Link>
 
-            <Link to="/live-scores" className="lp-btn lp-btn-red">
-              Explore live scores
+            <Link to="/live-scores" className="pp-btn pp-btn-red">
+              Explore live scores →
             </Link>
+
           </div>
+
         </section>
       </main>
 

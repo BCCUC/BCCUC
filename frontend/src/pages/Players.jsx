@@ -9,6 +9,7 @@ import './Players.css'
 function Players() {
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState('az')
+  const [showFilters, setShowFilters] = useState(false)
 
   const filteredPlayers = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -18,133 +19,213 @@ function Players() {
         player.name,
         player.fullName,
         player.team,
-        player.role,
       ].some((value) =>
-        value.toLowerCase().includes(query)
+        String(value || '').toLowerCase().includes(query)
       )
     })
 
     return [...result].sort((a, b) => {
+      const nameA = a.fullName || a.name || ''
+      const nameB = b.fullName || b.name || ''
+
       switch (sortBy) {
         case 'za':
-          return b.fullName.localeCompare(a.fullName)
+          return nameB.localeCompare(nameA)
 
         case 'runs':
-          return b.batting.runs - a.batting.runs
+          return (b.batting?.runs || 0) - (a.batting?.runs || 0)
 
         case 'wickets':
-          return b.bowling.wickets - a.bowling.wickets
+          return (b.bowling?.wickets || 0) - (a.bowling?.wickets || 0)
 
         case 'matches':
-          return b.batting.matches - a.batting.matches
+          return (b.batting?.matches || 0) - (a.batting?.matches || 0)
 
         default:
-          return a.fullName.localeCompare(b.fullName)
+          return nameA.localeCompare(nameB)
       }
     })
   }, [search, sortBy])
 
   return (
     <div className="pp-page players-page">
+
       <Navbar />
 
       <main>
-        <section className="pp-hero">
-          <div className="pp-hero-glow" aria-hidden="true" />
 
-          <div className="pp-container pp-hero-content">
-            <Link to="/" className="pp-back-link">
-              ← Back to home
-            </Link>
+        {/* HERO SECTION */}
 
-            <div className="players-hero-heading">
-              <div>
-                <span className="pp-kicker">BCCUC DIRECTORY</span>
-                <h1>Our <span>Players.</span></h1>
-                <p>
-                  Every player. Every performance.
-                  One place.
-                </p>
-              </div>
+        <section className="players-hero">
 
-              <div className="players-total">
-                <strong>{players.length.toString().padStart(2, '0')}</strong>
-                <span>REGISTERED PLAYERS</span>
-              </div>
-            </div>
+          <div className="players-hero-bg" />
+          <div className="players-hero-grid" />
+
+          <div className="players-hero-orb players-orb-one" />
+          <div className="players-hero-orb players-orb-two" />
+          <div className="players-hero-orb players-orb-three" />
+
+          <div className="players-hero-ring players-ring-one" />
+          <div className="players-hero-ring players-ring-two" />
+
+          <div className="players-hero-streak players-streak-one" />
+          <div className="players-hero-streak players-streak-two" />
+
+          <div className="players-hero-inner">
+
+            <span className="players-hero-intro">
+              INTRODUCING OUR PLAYERS
+            </span>
+
+            <span className="players-hero-subtitle">
+              UCPL
+            </span>
+
+            <h1>PLAYERS</h1>
+
           </div>
+
         </section>
 
-        <section className="pp-container pp-content">
-          <div className="pp-section-heading players-section-heading">
-            <div>
-              <span className="pp-kicker">PLAYER DIRECTORY</span>
-              <h2>Find your player.</h2>
-            </div>
+        {/* PLAYER DIRECTORY */}
 
-            <span className="pp-season">
-              {filteredPlayers.length} Players Found
+        <section className="pp-container pp-content players-content">
+
+          <div className="players-search-heading">
+
+            <span className="pp-kicker">
+              PLAYER DIRECTORY
             </span>
+
+            <h2>Search Your Player</h2>
+
           </div>
 
-          <div className="players-controls">
+          {/* SEARCH */}
+
+          <div className="players-search-area">
+
             <div className="players-search">
-              <span aria-hidden="true">⌕</span>
+
+              <span className="players-search-icon">⌕</span>
+
               <input
                 type="search"
-                placeholder="Search players, teams or roles..."
+                placeholder="Search by player name or team..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label="Search players"
               />
+
               {search && (
                 <button
                   type="button"
+                  className="players-clear"
                   onClick={() => setSearch('')}
                   aria-label="Clear search"
                 >
                   ×
                 </button>
               )}
+
             </div>
 
-            <div className="players-sort">
-              <label htmlFor="player-sort">Sort by</label>
-              <select
-                id="player-sort"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
+            <button
+              type="button"
+              className={`players-filter-btn ${
+                showFilters ? 'active' : ''
+              }`}
+              onClick={() => setShowFilters(!showFilters)}
+              aria-expanded={showFilters}
+            >
+              <span className="players-filter-icon">☷</span>
+              Filter
+              <span className="players-filter-arrow">
+                {showFilters ? '−' : '+'}
+              </span>
+            </button>
+
+          </div>
+
+          {/* FILTER OPTIONS */}
+
+          {showFilters && (
+
+            <div className="players-filter-panel">
+
+              <div className="players-filter-select">
+
+                <label htmlFor="player-sort">
+                  SORT PLAYERS BY
+                </label>
+
+                <select
+                  id="player-sort"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                >
+                  <option value="az">Name: A – Z</option>
+                  <option value="za">Name: Z – A</option>
+                  <option value="runs">Most Runs</option>
+                  <option value="wickets">Most Wickets</option>
+                  <option value="matches">Most Matches</option>
+                </select>
+
+              </div>
+
+              <button
+                type="button"
+                className="players-reset-btn"
+                onClick={() => {
+                  setSortBy('az')
+                  setSearch('')
+                }}
               >
-                <option value="az">Name: A – Z</option>
-                <option value="za">Name: Z – A</option>
-                <option value="runs">Most Runs</option>
-                <option value="wickets">Most Wickets</option>
-                <option value="matches">Most Matches</option>
-              </select>
+                Reset Filters
+              </button>
+
             </div>
+
+          )}
+
+          {/* RESULTS HEADER */}
+
+          <div className="players-results-heading">
+
+            <span>ALL PLAYERS</span>
+
+            <span>{filteredPlayers.length} PLAYERS</span>
+
           </div>
 
-          <div className="players-list-heading">
-            <span>PLAYER INFORMATION</span>
-            <span>PERFORMANCE</span>
-          </div>
+          {/* PLAYER CARDS */}
 
           <div className="players-list">
+
             {filteredPlayers.length > 0 ? (
+
               filteredPlayers.map((player, index) => {
-                const initials = player.fullName
+
+                const playerName = player.fullName || player.name || 'Player'
+
+                const initials = playerName
                   .split(' ')
+                  .filter(Boolean)
                   .map((part) => part[0])
                   .join('')
                   .slice(0, 2)
+                  .toUpperCase()
 
                 return (
+
                   <Link
                     to={`/player-stats/${player.id}`}
                     className="players-list-card"
                     key={player.id}
                   >
+
                     <div className="players-identity">
+
                       <span className="players-index">
                         {String(index + 1).padStart(2, '0')}
                       </span>
@@ -154,58 +235,58 @@ function Players() {
                       </div>
 
                       <div className="players-details">
-                        <h3>{player.fullName}</h3>
-                        <p>{player.team}</p>
-                        <span>{player.role}</span>
+
+                        <h3>{playerName}</h3>
+
+                        <p>{player.team || 'UCPL Player'}</p>
+
                       </div>
+
                     </div>
 
-                    <div className="players-performance">
-                      <div>
-                        <strong>
-                          {player.batting.runs.toLocaleString('en-IN')}
-                        </strong>
-                        <span>RUNS</span>
-                      </div>
+                    <span className="players-view-stats">
+                      VIEW STATS
+                      <span className="players-view-arrow">↗</span>
+                    </span>
 
-                      <div>
-                        <strong>{player.bowling.wickets}</strong>
-                        <span>WICKETS</span>
-                      </div>
-
-                      <div>
-                        <strong>{player.batting.matches}</strong>
-                        <span>MATCHES</span>
-                      </div>
-
-                      <span className="players-arrow">↗</span>
-                    </div>
                   </Link>
+
                 )
               })
+
             ) : (
+
               <div className="players-empty">
+
                 <span>NO PLAYERS FOUND</span>
+
                 <h3>No matching players.</h3>
-                <p>Try another name, team or role.</p>
+
+                <p>Try searching with another name or team.</p>
+
                 <button
                   type="button"
-                  className="lp-btn lp-btn-red"
                   onClick={() => setSearch('')}
                 >
                   Clear Search
                 </button>
+
               </div>
+
             )}
+
           </div>
 
           <div className="players-footer-note">
             Showing {filteredPlayers.length} of {players.length} players
           </div>
+
         </section>
+
       </main>
 
       <Footer />
+
     </div>
   )
 }
