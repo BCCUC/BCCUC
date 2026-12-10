@@ -268,7 +268,7 @@ function PlayerProfile() {
           <h1>Player not found.</h1>
           <p>We couldn't find a player matching this profile.</p>
 
-          <Link to="/player-stats" className="pp-btn pp-btn-red">
+          <Link to="/players" className="pp-btn pp-btn-red">
             Browse player statistics
           </Link>
         </main>
@@ -300,8 +300,8 @@ function PlayerProfile() {
 
           <div className="pp-container pp-hero-content">
 
-            <Link to="/player-stats" className="pp-back-link">
-              ← Back to player statistics
+            <Link to="/players" className="pp-back-link">
+              ← Back to Players
             </Link>
 
             <div className="pp-player-heading">
@@ -570,8 +570,8 @@ function PlayerProfile() {
 
           <div className="pp-bottom-actions">
 
-            <Link to="/player-stats" className="pp-btn pp-btn-outline">
-              ← All player statistics
+            <Link to="/players" className="pp-btn pp-btn-outline">
+              ← Back to Players
             </Link>
 
             <Link to="/live-scores" className="pp-btn pp-btn-red">
