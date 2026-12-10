@@ -1,189 +1,9 @@
-
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import './PlayerProfile.css'
-
-// ==========================================
-// PLAYER DATA
-// Keep IDs and details in sync with PlayerStats.
-// Replace this sample data with API data later.
-// ==========================================
-
-const players = [
-  {
-    id: 'player-001',
-    name: 'A. Perera',
-    fullName: 'Amal Perera',
-    role: 'Batter',
-    team: 'Royal Strikers',
-    season: '2026',
-    batting: {
-      matches: 12,
-      runs: 1248,
-      average: 48.2,
-      strikeRate: 136,
-      highest: 112,
-      fifties: 9,
-      hundreds: 2,
-    },
-    bowling: {
-      wickets: 2,
-      economy: 8.4,
-      average: 31.5,
-      best: '1/18',
-    },
-  },
-  {
-    id: 'player-002',
-    name: 'R. Khan',
-    fullName: 'Rizwan Khan',
-    role: 'Batter',
-    team: 'City Blazers',
-    season: '2026',
-    batting: {
-      matches: 11,
-      runs: 934,
-      average: 39.1,
-      strikeRate: 151,
-      highest: 98,
-      fifties: 6,
-      hundreds: 0,
-    },
-    bowling: {
-      wickets: 1,
-      economy: 9.2,
-      average: 42,
-      best: '1/24',
-    },
-  },
-  {
-    id: 'player-003',
-    name: 'S. Mehta',
-    fullName: 'Sanjay Mehta',
-    role: 'All-rounder',
-    team: 'Royal Strikers',
-    season: '2026',
-    batting: {
-      matches: 10,
-      runs: 612,
-      average: 31.4,
-      strikeRate: 128,
-      highest: 76,
-      fifties: 3,
-      hundreds: 0,
-    },
-    bowling: {
-      wickets: 23,
-      economy: 7.4,
-      average: 24.6,
-      best: '3/19',
-    },
-  },
-  {
-    id: 'player-004',
-    name: 'D. Fernando',
-    fullName: 'Dilan Fernando',
-    role: 'Bowler',
-    team: 'Harbour XI',
-    season: '2026',
-    batting: {
-      matches: 12,
-      runs: 156,
-      average: 15.6,
-      strikeRate: 105.4,
-      highest: 32,
-      fifties: 0,
-      hundreds: 0,
-    },
-    bowling: {
-      wickets: 54,
-      economy: 6.8,
-      average: 17.3,
-      best: '5/21',
-    },
-  },
-  {
-    id: 'player-005',
-    name: 'T. Rao',
-    fullName: 'Tarun Rao',
-    role: 'Bowler',
-    team: 'Northside CC',
-    season: '2026',
-    batting: {
-      matches: 9,
-      runs: 84,
-      average: 12,
-      strikeRate: 96.5,
-      highest: 21,
-      fifties: 0,
-      hundreds: 0,
-    },
-    bowling: {
-      wickets: 41,
-      economy: 5.9,
-      average: 19.8,
-      best: '4/16',
-    },
-  },
-  {
-    id: 'player-006',
-    name: 'M. Silva',
-    fullName: 'Milan Silva',
-    role: 'All-rounder',
-    team: 'City Blazers',
-    season: '2025',
-    batting: {
-      matches: 8,
-      runs: 428,
-      average: 35.7,
-      strikeRate: 132.5,
-      highest: 81,
-      fifties: 4,
-      hundreds: 0,
-    },
-    bowling: {
-      wickets: 18,
-      economy: 7.1,
-      average: 22.4,
-      best: '3/22',
-    },
-  },
-]
-
-// Sample recent match records.
-// These are illustrative, not verified player-specific results.
-const recentMatches = [
-  {
-    opponent: 'City Blazers',
-    date: '18 Nov 2026',
-    result: 'Won',
-    runs: 64,
-    wickets: 1,
-  },
-  {
-    opponent: 'Harbour XI',
-    date: '12 Nov 2026',
-    result: 'Won',
-    runs: 38,
-    wickets: 2,
-  },
-  {
-    opponent: 'Northside CC',
-    date: '04 Nov 2026',
-    result: 'Lost',
-    runs: 52,
-    wickets: 0,
-  },
-  {
-    opponent: 'Royal Strikers',
-    date: '28 Oct 2026',
-    result: 'Won',
-    runs: 71,
-    wickets: 1,
-  },
-]
+import { getPlayerProfile } from '../services/playerService'
 
 // ==========================================
 // ROLE ICONS
@@ -252,40 +72,114 @@ function StatCard({ label, value, note }) {
 // MAIN PLAYER PROFILE
 // ==========================================
 
-function PlayerProfile() {
+ function PlayerProfile() {
   const { id } = useParams()
   const [activeTab, setActiveTab] = useState('batting')
+  const [profile, setProfile] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const player = players.find(item => item.id === id)
+  useEffect(() => {
+    let isActive = true
 
-  if (!player) {
+    const loadProfile = async () => {
+      setLoading(true)
+      setError('')
+
+      try {
+        const result = await getPlayerProfile(id)
+
+        if (isActive) {
+          setProfile(result.data || null)
+        }
+      } catch (err) {
+        if (isActive) {
+          setError(err.message || 'Unable to load player profile.')
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadProfile()
+
+    return () => {
+      isActive = false
+    }
+  }, [id])
+
+  if (loading) {
     return (
       <div className="pp-page pp-not-found">
         <Navbar />
-
         <main className="pp-not-found-content">
-          <span className="pp-kicker">PLAYER DIRECTORY</span>
-          <h1>Player not found.</h1>
-          <p>We couldn't find a player matching this profile.</p>
-
-          <Link to="/players" className="pp-btn pp-btn-red">
-            Browse player statistics
-          </Link>
+          <span className="pp-kicker">BCCUC PLAYER PROFILE</span>
+          <h1>Loading player profile...</h1>
         </main>
-
         <Footer />
       </div>
     )
   }
 
-  const initials = player.name
+  if (error) {
+    return (
+      <div className="pp-page pp-not-found">
+        <Navbar />
+        <main className="pp-not-found-content">
+          <span className="pp-kicker">PLAYER PROFILE</span>
+          <h1>Unable to load profile.</h1>
+          <p>{error}</p>
+          <Link to="/players" className="pp-btn pp-btn-red">
+            Back to Players
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  const player = profile?.player
+
+  if (!player) {
+    return (
+      <div className="pp-page pp-not-found">
+        <Navbar />
+        <main className="pp-not-found-content">
+          <span className="pp-kicker">PLAYER DIRECTORY</span>
+          <h1>Player not found.</h1>
+          <p>We couldn't find a player matching this profile.</p>
+          <Link to="/players" className="pp-btn pp-btn-red">
+            Back to Players
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  const career = profile.career || {}
+  const initials = (player.display_name || player.full_name || 'P')
     .replace(/\./g, '')
     .split(' ')
+    .filter(Boolean)
     .map(part => part[0])
     .join('')
     .slice(0, 2)
 
+  const role = player.role || 'Player'
   const isBatting = activeTab === 'batting'
+
+  const formatStat = (value) =>
+    value == null ? '—' : Number(value).toLocaleString('en-IN')
+
+  const formatAverage = (value) =>
+    value == null ? '—' : Number(value).toFixed(2)
+
+  const bestBowling = career.best_bowling
+    ? `${career.best_bowling.wickets}/${career.best_bowling.runsConceded}`
+    : '—'
 
   return (
     <div className="pp-page">
@@ -306,8 +200,7 @@ function PlayerProfile() {
 
             <div className="pp-player-heading">
 
-              <div className={`pp-avatar pp-avatar-${player.role.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
-                {initials}
+              <div className={`pp-avatar pp-avatar-${role.toLowerCase().replace(/[^a-z]+/g, '-')}`}>                {initials}
               </div>
 
               <div className="pp-player-info">
@@ -316,19 +209,19 @@ function PlayerProfile() {
                   BCCUC PLAYER PROFILE
                 </span>
 
-                <h1 className="pp-player-name">
-                  {player.fullName}
+                  <h1 className="pp-player-name">
+                  {player.full_name || player.display_name}
                   <span>.</span>
                 </h1>
 
                 <p className="pp-player-meta">
-                  {player.team}
+                  {player.team_name || player.team_short_name || 'Unassigned'}
                   <i />
                   {player.role}
                 </p>
 
                 <div className="pp-player-tags">
-                  <span>{player.season} Season</span>
+                  <span>Career Statistics</span>
                   <span>Club Player</span>
                 </div>
 
@@ -362,7 +255,7 @@ function PlayerProfile() {
             </div>
 
             <span className="pp-season">
-              {player.season} Season
+              All Tournaments
             </span>
           </div>
 
@@ -370,25 +263,25 @@ function PlayerProfile() {
 
             <StatCard
               label="Matches played"
-              value={player.batting.matches}
+              value={career.matches}
               note="Appearances"
             />
 
             <StatCard
               label="Total runs"
-              value={player.batting.runs.toLocaleString('en-IN')}
+              value={formatStat(career.runs)}
               note="Runs scored"
             />
 
             <StatCard
               label="Batting average"
-              value={player.batting.average}
+              value={formatAverage(career.batting_average)}
               note="Runs per dismissal"
             />
 
             <StatCard
               label="Wickets"
-              value={player.bowling.wickets}
+              value={formatStat(career.wickets)}
               note="Wickets taken"
             />
 
@@ -434,39 +327,49 @@ function PlayerProfile() {
 
             {isBatting ? (
 
-              <div className="pp-detail-grid">
+                           <div className="pp-detail-grid">
 
                 <article className="pp-feature-stat">
                   <span>Total runs</span>
-                  <strong>{player.batting.runs.toLocaleString('en-IN')}</strong>
-                  <small>Runs this season</small>
+                  <strong>{formatStat(career.runs)}</strong>
+                  <small>Career runs scored</small>
                 </article>
 
                 <div className="pp-detail-list">
 
                   <div>
                     <span>Highest score</span>
-                    <strong>{player.batting.highest}</strong>
+                    <strong>{formatStat(career.highest_score)}</strong>
                   </div>
 
                   <div>
                     <span>Batting average</span>
-                    <strong>{player.batting.average}</strong>
+                    <strong>{formatAverage(career.batting_average)}</strong>
                   </div>
 
                   <div>
                     <span>Strike rate</span>
-                    <strong>{player.batting.strikeRate}</strong>
+                    <strong>{formatAverage(career.strike_rate)}</strong>
                   </div>
 
                   <div>
                     <span>Half-centuries</span>
-                    <strong>{player.batting.fifties}</strong>
+                    <strong>{formatStat(career.fifties)}</strong>
                   </div>
 
                   <div>
                     <span>Centuries</span>
-                    <strong>{player.batting.hundreds}</strong>
+                    <strong>{formatStat(career.hundreds)}</strong>
+                  </div>
+
+                  <div>
+                    <span>Fours</span>
+                    <strong>{formatStat(career.fours)}</strong>
+                  </div>
+
+                  <div>
+                    <span>Sixes</span>
+                    <strong>{formatStat(career.sixes)}</strong>
                   </div>
 
                 </div>
@@ -478,30 +381,35 @@ function PlayerProfile() {
 
                 <article className="pp-feature-stat pp-feature-green">
                   <span>Total wickets</span>
-                  <strong>{player.bowling.wickets}</strong>
-                  <small>Wickets taken this season</small>
+                  <strong>{formatStat(career.wickets)}</strong>
+                  <small>Career wickets taken</small>
                 </article>
 
                 <div className="pp-detail-list">
 
                   <div>
                     <span>Best bowling</span>
-                    <strong>{player.bowling.best}</strong>
+                    <strong>{bestBowling}</strong>
                   </div>
 
                   <div>
                     <span>Economy rate</span>
-                    <strong>{player.bowling.economy}</strong>
+                    <strong>{formatAverage(career.economy)}</strong>
                   </div>
 
                   <div>
                     <span>Bowling average</span>
-                    <strong>{player.bowling.average}</strong>
+                    <strong>{formatAverage(career.bowling_average)}</strong>
+                  </div>
+
+                  <div>
+                    <span>Overs bowled</span>
+                    <strong>{career.bowling_overs || '0.0'}</strong>
                   </div>
 
                   <div>
                     <span>Matches played</span>
-                    <strong>{player.batting.matches}</strong>
+                    <strong>{formatStat(career.matches)}</strong>
                   </div>
 
                 </div>
@@ -510,59 +418,163 @@ function PlayerProfile() {
 
           </section>
 
-          {/* RECENT MATCHES */}
+                   {/* TOURNAMENT PERFORMANCE */}
 
           <section className="pp-recent">
 
             <div className="pp-section-heading">
               <div>
-                <span className="pp-kicker">MATCH HISTORY</span>
-                <h2>Recent performances.</h2>
+                <span className="pp-kicker">TOURNAMENT RECORD</span>
+                <h2>Across the tournaments.</h2>
               </div>
-
-              <span className="pp-sample-tag">
-                Sample data
-              </span>
             </div>
 
             <div className="pp-table-wrap">
-
               <table className="pp-table">
-
                 <thead>
                   <tr>
-                    <th>Opponent</th>
-                    <th>Date</th>
-                    <th>Result</th>
+                    <th>Tournament</th>
+                    <th>Season</th>
+                    <th>Matches</th>
                     <th>Runs</th>
                     <th>Wickets</th>
+                    <th>Average</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {recentMatches.map((match, index) => (
-
-                    <tr key={`${match.opponent}-${index}`}>
-
-                      <td>{match.opponent}</td>
-                      <td>{match.date}</td>
-
-                      <td>
-                        <span className={`pp-result ${match.result.toLowerCase()}`}>
-                          {match.result}
-                        </span>
-                      </td>
-
-                      <td>{match.runs}</td>
-                      <td>{match.wickets}</td>
-
+                  {profile.tournaments?.length > 0 ? (
+                    profile.tournaments.map((item) => (
+                      <tr key={item.tournament_id}>
+                        <td>{item.tournament_name}</td>
+                        <td>{item.season_name || '—'}</td>
+                        <td>{formatStat(item.matches)}</td>
+                        <td>{formatStat(item.runs)}</td>
+                        <td>{formatStat(item.wickets)}</td>
+                        <td>{formatAverage(item.batting_average)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="6">No tournament statistics available yet.</td>
                     </tr>
-
-                  ))}
+                  )}
                 </tbody>
-
               </table>
+            </div>
+          </section>
 
+          {/* SEASON PERFORMANCE */}
+
+          <section className="pp-recent">
+
+            <div className="pp-section-heading">
+              <div>
+                <span className="pp-kicker">SEASON RECORD</span>
+                <h2>Performance by season.</h2>
+              </div>
+            </div>
+
+            <div className="pp-table-wrap">
+              <table className="pp-table">
+                <thead>
+                  <tr>
+                    <th>Season</th>
+                    <th>Matches</th>
+                    <th>Runs</th>
+                    <th>Wickets</th>
+                    <th>Batting Average</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {profile.seasons?.length > 0 ? (
+                    profile.seasons.map((item) => (
+                      <tr key={item.season_name}>
+                        <td>{item.season_name || '—'}</td>
+                        <td>{formatStat(item.matches)}</td>
+                        <td>{formatStat(item.runs)}</td>
+                        <td>{formatStat(item.wickets)}</td>
+                        <td>{formatAverage(item.batting_average)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="5">No season statistics available yet.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* CAREER AWARDS */}
+
+          <section className="pp-recent">
+
+            <div className="pp-section-heading">
+              <div>
+                <span className="pp-kicker">CAREER HONOURS</span>
+                <h2>Recognition earned.</h2>
+              </div>
+            </div>
+
+            <div className="pp-overview-grid">
+              <StatCard
+                label="Player of the Match"
+                value={formatStat(profile.awards?.player_of_match)}
+                note="Match awards"
+              />
+
+              <StatCard
+                label="Player of the Series"
+                value={formatStat(profile.awards?.player_of_series)}
+                note="Tournament awards"
+              />
+
+              <StatCard
+                label="Best Batsman"
+                value={formatStat(profile.awards?.best_batsman)}
+                note="Tournament awards"
+              />
+
+              <StatCard
+                label="Best Bowler"
+                value={formatStat(profile.awards?.best_bowler)}
+                note="Tournament awards"
+              />
+            </div>
+
+            <div className="pp-table-wrap">
+              <table className="pp-table">
+                <thead>
+                  <tr>
+                    <th>Tournament</th>
+                    <th>Player of the Match</th>
+                    <th>Player of the Series</th>
+                    <th>Best Batsman</th>
+                    <th>Best Bowler</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {profile.awardBreakdown?.length > 0 ? (
+                    profile.awardBreakdown.map((item) => (
+                      <tr key={item.tournament_id}>
+                        <td>{item.tournament_name}</td>
+                        <td>{formatStat(item.player_of_match)}</td>
+                        <td>{formatStat(item.player_of_series)}</td>
+                        <td>{formatStat(item.best_batsman)}</td>
+                        <td>{formatStat(item.best_bowler)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="5">No awards recorded yet.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </section>
 
