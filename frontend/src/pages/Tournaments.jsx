@@ -1,99 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import {
+  getTournaments,
+  getTournamentDetails,
+  getTournamentStandings,
+} from '../services/tournamentService'
 import './Tournaments.css'
-
-const competitions = [
-  {
-    id: 'ucpl',
-    name: 'Unity Complex Premier League',
-    shortName: 'UCPL',
-    category: 'Premier League',
-    format: 'T20',
-    teams: 8,
-    season: '2026',
-    status: 'Ongoing',
-    description:
-      'The flagship cricket competition bringing teams together to compete for the Unity Complex championship.',
-    icon: '🏆',
-    accent: 'ucpl',
-  },
-  {
-    id: 'interface',
-    name: 'BCCUC Interface Series',
-    shortName: 'Interface Series',
-    category: 'Interface Competition',
-    format: 'T20',
-    teams: 8,
-    season: '2026',
-    status: 'Upcoming',
-    description:
-      'A competitive cricket series celebrating sporting spirit, teamwork and the passion for the game.',
-    icon: '🏏',
-    accent: 'interface',
-  },
-]
-
-const fixtures = [
-  {
-    id: 1,
-    competitionId: 'ucpl',
-    competition: 'Unity Complex Premier League',
-    team1: 'Royal Strikers',
-    team2: 'City Blazers',
-    date: '10 Dec 2026',
-    time: '09:30 AM',
-    venue: 'BCCUC Main Ground',
-    status: 'Upcoming',
-  },
-  {
-    id: 2,
-    competitionId: 'ucpl',
-    competition: 'Unity Complex Premier League',
-    team1: 'Harbour XI',
-    team2: 'Northside CC',
-    date: '11 Dec 2026',
-    time: '02:30 PM',
-    venue: 'Central Cricket Ground',
-    status: 'Upcoming',
-  },
-  {
-    id: 3,
-    competitionId: 'ucpl',
-    competition: 'Unity Complex Premier League',
-    team1: 'Royal Strikers',
-    team2: 'Harbour XI',
-    date: '07 Dec 2026',
-    time: '09:30 AM',
-    venue: 'BCCUC Main Ground',
-    status: 'Completed',
-    result: 'Royal Strikers won by 24 runs',
-  },
-  {
-    id: 4,
-    competitionId: 'interface',
-    competition: 'BCCUC Interface Series',
-    team1: 'Eastern Eagles',
-    team2: 'Western Warriors',
-    date: '18 Dec 2026',
-    time: '09:30 AM',
-    venue: 'BCCUC Main Ground',
-    status: 'Upcoming',
-  },
-]
-
-const standings = {
-  ucpl: [
-    { position: 1, team: 'Royal Strikers', played: 5, won: 4, lost: 1, tied: 0, points: 8, nrr: '+1.245' },
-    { position: 2, team: 'City Blazers', played: 5, won: 3, lost: 2, tied: 0, points: 6, nrr: '+0.842' },
-    { position: 3, team: 'Harbour XI', played: 5, won: 3, lost: 2, tied: 0, points: 6, nrr: '+0.315' },
-    { position: 4, team: 'Northside CC', played: 5, won: 2, lost: 3, tied: 0, points: 4, nrr: '-0.425' },
-    { position: 5, team: 'Eastern Eagles', played: 5, won: 2, lost: 3, tied: 0, points: 4, nrr: '-0.786' },
-    { position: 6, team: 'Western Warriors', played: 5, won: 1, lost: 4, tied: 0, points: 2, nrr: '-1.191' },
-  ],
-  interface: [],
-}
 
 function SectionHeading({ eyebrow, title, description }) {
   return (
@@ -189,24 +103,175 @@ function FixtureCard({ fixture }) {
   )
 }
 
+function formatStatus(status) {
+  if (!status) return 'Unknown'
+
+  return status
+    .replaceAll('_', ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+function formatMatchStatus(status) {
+  const statuses = {
+    scheduled: 'Upcoming',
+    in_progress: 'Live',
+    completed: 'Completed',
+  }
+
+  return statuses[status] || formatStatus(status)
+}
+
+function formatMatchDate(value) {
+  if (!value) return 'Date to be announced'
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) return 'Date to be announced'
+
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+}
+
+function formatMatchTime(value) {
+  if (!value) return 'Time to be announced'
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) return 'Time to be announced'
+
+  return new Intl.DateTimeFormat('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
+
 function Tournaments() {
-  const [selectedCompetition, setSelectedCompetition] = useState('ucpl')
+  const [competitions, setCompetitions] = useState([])
+  const [selectedCompetition, setSelectedCompetition] = useState('')
   const [activeTab, setActiveTab] = useState('Upcoming')
+  const [competitionDetails, setCompetitionDetails] = useState(null)
+  const [standingsData, setStandingsData] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  const currentCompetition = competitions.find(
+  useEffect(() => {
+    let isActive = true
+
+    async function loadCompetitions() {
+      try {
+        setIsLoading(true)
+        setError('')
+
+        const response = await getTournaments()
+
+        if (!isActive) return
+
+        const tournaments = response.data || []
+        setCompetitions(tournaments)
+
+        if (tournaments.length > 0) {
+          setSelectedCompetition(String(tournaments[0].id))
+        }
+      } catch (err) {
+        if (isActive) setError(err.message)
+      } finally {
+        if (isActive) setIsLoading(false)
+      }
+    }
+
+    loadCompetitions()
+
+    return () => {
+      isActive = false
+    }
+  }, [])
+
+    useEffect(() => {
+    if (!selectedCompetition) return
+
+    let isActive = true
+
+    async function loadCompetitionData() {
+      setDetailsLoading(true)
+      setCompetitionDetails(null)
+      setStandingsData(null)
+
+      const [detailsResult, standingsResult] = await Promise.allSettled([
+        getTournamentDetails(selectedCompetition),
+        getTournamentStandings(selectedCompetition),
+      ])
+
+      if (!isActive) return
+
+      if (detailsResult.status === 'fulfilled') {
+        setCompetitionDetails(detailsResult.value.data)
+      } else {
+        setError(detailsResult.reason.message)
+      }
+
+      if (standingsResult.status === 'fulfilled') {
+        setStandingsData(standingsResult.value.data)
+      }
+
+      setDetailsLoading(false)
+    }
+
+    loadCompetitionData()
+
+    return () => {
+      isActive = false
+    }
+  }, [selectedCompetition])
+
+  const competitionsForDisplay = competitions.map((tournament) => ({
+    id: String(tournament.id),
+    name: tournament.name,
+    shortName: tournament.short_name || tournament.name,
+    category: formatStatus(tournament.tournament_type),
+    format: tournament.match_format || `${tournament.overs_per_innings} overs`,
+    teams: '—',
+    season: tournament.season_name || '—',
+    status: formatStatus(tournament.status),
+    description: tournament.description || 'Explore this BCCUC competition.',
+    icon: '🏆',
+    accent: 'ucpl',
+  }))
+
+  const currentCompetition = competitionsForDisplay.find(
     (competition) => competition.id === selectedCompetition,
-  )
+  ) || null
 
-  const competitionFixtures = useMemo(
-    () => fixtures.filter((fixture) => fixture.competitionId === selectedCompetition),
-    [selectedCompetition],
-  )
+  const competitionFixtures = (competitionDetails?.matches || []).map((match) => {
+    const teams = match.teams || []
 
-  const filteredFixtures = competitionFixtures.filter(
+    return {
+      id: match.id,
+      competition: currentCompetition?.name || '',
+      team1: teams[0]?.name || match.batting_first_team_name || 'Team to be announced',
+      team2: teams[1]?.name || 'Team to be announced',
+      date: formatMatchDate(match.scheduled_at),
+      time: formatMatchTime(match.scheduled_at),
+      venue: match.venue || 'Venue to be announced',
+      status: formatMatchStatus(match.status),
+      result: match.result_description || match.result_explanation || '',
+    }
+  })
+
+    const filteredFixtures = competitionFixtures.filter(
     (fixture) => fixture.status === activeTab,
   )
 
-  const currentStandings = standings[selectedCompetition] || []
+    const pageCompetition = currentCompetition || {
+    name: isLoading ? 'Loading competitions...' : 'No competitions available',
+    shortName: '',
+    format: '',
+    season: '',
+    status: 'Unknown',
+  }
 
   return (
     <div className="tournaments-page">
@@ -283,21 +348,37 @@ function Tournaments() {
               <p>Choose a competition to explore its fixtures and standings.</p>
             </div>
 
-            <div className="overview-stat">
+                        <div className="overview-stat">
               <span className="overview-stat-icon">🏆</span>
-              <strong>02</strong>
+              <strong>{String(competitions.length).padStart(2, '0')}</strong>
               <span>Official competitions</span>
             </div>
 
             <div className="overview-stat">
               <span className="overview-stat-icon">🔴</span>
-              <strong>01</strong>
+              <strong>
+                {String(
+                  competitions.filter((item) =>
+                    ['in_progress', 'ongoing', 'live'].includes(
+                      String(item.status).toLowerCase(),
+                    ),
+                  ).length,
+                ).padStart(2, '0')}
+              </strong>
               <span>Ongoing</span>
             </div>
 
             <div className="overview-stat">
               <span className="overview-stat-icon">📅</span>
-              <strong>01</strong>
+              <strong>
+                {String(
+                  competitions.filter((item) =>
+                    ['scheduled', 'upcoming'].includes(
+                      String(item.status).toLowerCase(),
+                    ),
+                  ).length,
+                ).padStart(2, '0')}
+              </strong>
               <span>Upcoming</span>
             </div>
           </div>
@@ -309,22 +390,42 @@ function Tournaments() {
             <SectionHeading
               eyebrow="OFFICIAL BCCUC COMPETITIONS"
               title="Choose your competition"
-              description="Select one of our two official competitions to explore its match schedule and standings."
+              description="Select a competition to explore its match schedule and standings."
             />
 
-            <div className="competition-options-grid">
-              {competitions.map((competition) => (
-                <CompetitionCard
-                  key={competition.id}
-                  competition={competition}
-                  selected={selectedCompetition === competition.id}
-                  onSelect={() => {
-                    setSelectedCompetition(competition.id)
-                    setActiveTab('Upcoming')
-                  }}
-                />
-              ))}
-            </div>
+            {error && (
+              <div className="fixtures-empty">
+                <h3>Unable to load competitions</h3>
+                <p>{error}</p>
+              </div>
+            )}
+
+            {isLoading ? (
+              <div className="fixtures-empty">
+                <h3>Loading competitions...</h3>
+                <p>Please wait while we retrieve the tournament information.</p>
+              </div>
+            ) : competitionsForDisplay.length > 0 ? (
+              <div className="competition-options-grid">
+                {competitionsForDisplay.map((competition) => (
+                  <CompetitionCard
+                    key={competition.id}
+                    competition={competition}
+                    selected={selectedCompetition === competition.id}
+                    onSelect={() => {
+                      setSelectedCompetition(competition.id)
+                      setActiveTab('Upcoming')
+                      setError('')
+                    }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="fixtures-empty">
+                <h3>No competitions available</h3>
+                <p>Official BCCUC competitions will appear here when available.</p>
+              </div>
+            )}
           </div>
         </section>
 
@@ -334,40 +435,45 @@ function Tournaments() {
             <div className="selected-competition-heading">
               <div>
                 <span className="tournament-eyebrow">SELECTED COMPETITION</span>
-                <h2>{currentCompetition.name}</h2>
+                <h2>{pageCompetition.name}</h2>
                 <p>
-                  {currentCompetition.shortName} · {currentCompetition.format} · {currentCompetition.season} season
+                  {pageCompetition.shortName} · {pageCompetition.format} · {pageCompetition.season} season
                 </p>
               </div>
-              <span className={`tournament-status status-${currentCompetition.status.toLowerCase()}`}>
-                {currentCompetition.status}
+              <span className={`tournament-status status-${pageCompetition.status.toLowerCase()}`}>
+                {pageCompetition.status}
               </span>
             </div>
 
             <SectionHeading
               eyebrow="THE MATCH CENTRE"
               title="Fixtures & results"
-              description={`Follow the matches in ${currentCompetition.name}.`}
+              description={`Follow the matches in ${pageCompetition.name}.`}
             />
 
-            <div className="fixtures-tabs">
-              <button
-                type="button"
-                className={activeTab === 'Upcoming' ? 'fixtures-tab-active' : ''}
-                onClick={() => setActiveTab('Upcoming')}
-              >
-                Upcoming fixtures
-              </button>
-              <button
-                type="button"
-                className={activeTab === 'Completed' ? 'fixtures-tab-active' : ''}
-                onClick={() => setActiveTab('Completed')}
-              >
-                Recent results
-              </button>
+                        <div className="fixtures-tabs">
+              {['Upcoming', 'Live', 'Completed'].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  className={activeTab === tab ? 'fixtures-tab-active' : ''}
+                  onClick={() => setActiveTab(tab)}
+                >
+                  {tab === 'Upcoming'
+                    ? 'Upcoming fixtures'
+                    : tab === 'Live'
+                      ? 'Live matches'
+                      : 'Recent results'}
+                </button>
+              ))}
             </div>
 
-            {filteredFixtures.length > 0 ? (
+            {detailsLoading ? (
+              <div className="fixtures-empty">
+                <h3>Loading matches...</h3>
+                <p>Please wait while we retrieve the fixtures and results.</p>
+              </div>
+            ) : filteredFixtures.length > 0 ? (
               <div className="fixtures-grid">
                 {filteredFixtures.map((fixture) => (
                   <FixtureCard key={fixture.id} fixture={fixture} />
@@ -376,10 +482,9 @@ function Tournaments() {
             ) : (
               <div className="fixtures-empty">
                 <span>🏏</span>
-                <h3>No matches available</h3>
+                <h3>No {activeTab.toLowerCase()} matches</h3>
                 <p>
-                  Fixtures and results for this competition will appear here
-                  when they are available.
+                  Matches in this category will appear here when they are available.
                 </p>
               </div>
             )}
@@ -398,73 +503,115 @@ function Tournaments() {
             <SectionHeading
               eyebrow="THE RACE FOR THE TITLE"
               title="Competition standings"
-              description={`Current team standings for ${currentCompetition.name}.`}
+              description={`Current team standings for ${pageCompetition.name}.`}
             />
 
-            <div className="points-table-card">
+                        <div className="points-table-card">
               <div className="points-table-header">
                 <div>
-                  <span>{currentCompetition.name.toUpperCase()}</span>
+                  <span>{pageCompetition.name.toUpperCase()}</span>
                   <h3>Points table</h3>
                 </div>
-                <span className="points-season">{currentCompetition.season} SEASON</span>
+                <span className="points-season">
+                  {pageCompetition.season} SEASON
+                </span>
               </div>
 
-              {currentStandings.length > 0 ? (
-                <>
-                  <div className="points-table-scroll">
-                    <table className="standings-table">
-                      <thead>
-                        <tr>
-                          <th>POS</th>
-                          <th className="team-column">TEAM</th>
-                          <th>PLD</th>
-                          <th>W</th>
-                          <th>L</th>
-                          <th>T</th>
-                          <th>PTS</th>
-                          <th>NRR</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {currentStandings.map((team) => (
-                          <tr key={team.position}>
-                            <td>
-                              <span className={`standing-position ${team.position <= 2 ? 'standing-qualified' : ''}`}>
-                                {String(team.position).padStart(2, '0')}
-                              </span>
-                            </td>
-                            <td className="team-column">
-                              <div className="standing-team">
-                                <span className="standing-team-icon">🏏</span>
-                                <strong>{team.team}</strong>
-                              </div>
-                            </td>
-                            <td>{team.played}</td>
-                            <td>{team.won}</td>
-                            <td>{team.lost}</td>
-                            <td>{team.tied}</td>
-                            <td className="standing-points">{team.points}</td>
-                            <td className={team.nrr.startsWith('+') ? 'nrr-positive' : 'nrr-negative'}>
-                              {team.nrr}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+              {detailsLoading ? (
+                <div className="fixtures-empty standings-empty">
+                  <h3>Loading standings...</h3>
+                  <p>Please wait while we retrieve the group tables.</p>
+                </div>
+              ) : standingsData?.groups?.length > 0 ? (
+                <div className="standings-groups">
+                  {standingsData.groups.map((group) => (
+                    <div className="standings-group" key={group.groupName}>
+                      <h3>{group.groupName}</h3>
+
+                      {group.standings.length > 0 ? (
+                        <div className="points-table-scroll">
+                          <table className="standings-table">
+                            <thead>
+                              <tr>
+                                <th>POS</th>
+                                <th className="team-column">TEAM</th>
+                                <th>PLD</th>
+                                <th>W</th>
+                                <th>L</th>
+                                <th>PTS</th>
+                                <th>NRR</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {group.standings.map((team) => {
+                                const nrr = Number(team.netRunRate)
+                                const formattedNrr = Number.isFinite(nrr)
+                                  ? `${nrr >= 0 ? '+' : ''}${nrr.toFixed(3)}`
+                                  : '0.000'
+
+                                return (
+                                  <tr key={team.teamId}>
+                                    <td>
+                                      <span
+                                        className={`standing-position ${
+                                          team.position <= 2
+                                            ? 'standing-qualified'
+                                            : ''
+                                        }`}
+                                      >
+                                        {String(team.position).padStart(2, '0')}
+                                      </span>
+                                    </td>
+                                    <td className="team-column">
+                                      <div className="standing-team">
+                                        <span className="standing-team-icon">
+                                          🏏
+                                        </span>
+                                        <strong>{team.teamName}</strong>
+                                      </div>
+                                    </td>
+                                    <td>{team.played}</td>
+                                    <td>{team.won}</td>
+                                    <td>{team.lost}</td>
+                                    <td className="standing-points">
+                                      {team.points}
+                                    </td>
+                                    <td
+                                      className={
+                                        nrr >= 0
+                                          ? 'nrr-positive'
+                                          : 'nrr-negative'
+                                      }
+                                    >
+                                      {formattedNrr}
+                                    </td>
+                                  </tr>
+                                )
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="standings-empty">
+                          No standings available for this group yet.
+                        </p>
+                      )}
+                    </div>
+                  ))}
 
                   <div className="points-table-legend">
                     <span><i /> Qualification positions</span>
-                    <span>PLD: Played · W: Won · L: Lost · T: Tied · PTS: Points · NRR: Net Run Rate</span>
+                    <span>
+                      PLD: Played · W: Won · L: Lost · PTS: Points · NRR: Net Run Rate
+                    </span>
                   </div>
-                </>
+                </div>
               ) : (
                 <div className="fixtures-empty standings-empty">
                   <span>📊</span>
                   <h3>Standings not available yet</h3>
                   <p>
-                    The points table for {currentCompetition.name} will be
+                    The points table for {pageCompetition.name} will be
                     displayed once the competition standings are available.
                   </p>
                 </div>

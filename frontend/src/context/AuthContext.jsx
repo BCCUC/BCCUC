@@ -5,7 +5,7 @@ import {
   useState,
 } from 'react'
 import AuthContext from './AuthContextValue'
-import { apiRequest } from '../services/api'
+import { apiRequest, setApiAccessToken } from '../services/api'
 
 function AuthProvider({ children }) {
   const [member, setMember] = useState(null)
@@ -19,7 +19,8 @@ function AuthProvider({ children }) {
       method: 'POST',
       body: JSON.stringify({ loginName, password }),
     })
-
+   
+    setApiAccessToken(data.accessToken)
     setAccessToken(data.accessToken)
     setMember(data.member)
 
@@ -34,6 +35,7 @@ function AuthProvider({ children }) {
     } catch (error) {
       console.error('Logout request failed:', error.message)
     } finally {
+      setApiAccessToken(null)
       setAccessToken(null)
       setMember(null)
     }
@@ -45,9 +47,11 @@ function AuthProvider({ children }) {
         method: 'POST',
       })
 
+      setApiAccessToken(data.accessToken)
       setAccessToken(data.accessToken)
       setMember(data.member)
     } catch {
+      setApiAccessToken(null)
       setAccessToken(null)
       setMember(null)
     } finally {
