@@ -1216,6 +1216,7 @@ const getLiveMatches = async () => {
                 ORDER BY ie.event_number DESC
                 LIMIT 1
               )
+          )
             ORDER BY i.innings_number
           ),
           '[]'::json
