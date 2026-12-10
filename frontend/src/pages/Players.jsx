@@ -219,7 +219,7 @@ function Players() {
                 return (
 
                   <Link
-                    to={`/player-stats/${player.id}`}
+                    to={`/players/${player.id}`}
                     className="players-list-card"
                     key={player.id}
                   >
