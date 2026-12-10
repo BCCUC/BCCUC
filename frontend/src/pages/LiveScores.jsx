@@ -1,128 +1,176 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
+import {
+  connectScoreSocket,
+  getAllTournamentFixtures,
+  getLiveMatches,
+  getMatchScorecard,
+} from '../services/liveScoreService'
 import './LiveScores.css'
 
-// TEMPORARY SAMPLE DATA
-// Live match data will later come from the backend and Socket.IO.
-const matches = [
-  {
-    id: 'match-001',
+function formatMatchDate(value) {
+  if (!value) return 'Date to be announced'
+
+  return new Date(value).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+function formatMatchTime(value) {
+  if (!value) return 'Time to be announced'
+
+  return new Date(value).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function formatOvers(legalBalls = 0) {
+  return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`
+}
+
+function normalizeMatchStatus(status) {
+  if (status === 'in_progress') return 'live'
+  if (status === 'scheduled') return 'upcoming'
+  if (status === 'completed') return 'completed'
+  return null
+}
+
+function normalizeTeam(team, innings, isBatting) {
+  const teamInnings = innings.find(
+    (item) => item.batting_team_id === team.id
+  )
+
+  return {
+    name: team.name,
+    short: team.short_name || team.name.slice(0, 3).toUpperCase(),
+    score: teamInnings
+      ? `${teamInnings.runs}/${teamInnings.wickets}`
+      : null,
+    overs: teamInnings
+      ? formatOvers(teamInnings.legal_balls)
+      : null,
+    batting: isBatting && teamInnings?.is_completed === false,
+  }
+}
+
+function normalizeFixture(match) {
+  const status = normalizeMatchStatus(match.status)
+  if (!status || !match.teams || match.teams.length < 2) return null
+
+  const [homeTeam, awayTeam] = match.teams
+  const innings = match.innings || []
+  const currentInnings = innings[innings.length - 1]
+
+  const team1 = normalizeTeam(
+    homeTeam,
+    innings,
+    currentInnings?.batting_team_id === homeTeam.id
+  )
+
+  const team2 = normalizeTeam(
+    awayTeam,
+    innings,
+    currentInnings?.batting_team_id === awayTeam.id
+  )
+
+  return {
+    id: match.id,
+    status,
+    format: match.match_format || 'Cricket',
+    tournament: match.tournament_name || 'BCCUC Tournament',
+    date: formatMatchDate(match.scheduled_at),
+    time: formatMatchTime(match.scheduled_at),
+    venue: match.venue || 'Venue to be announced',
+    team1,
+    team2,
+       result:
+      match.winner_team_name && match.result_description
+        ? `${match.winner_team_name} won by ${match.result_description}`
+        : match.result_description ||
+          (status === 'live' ? 'Match in progress.' : 'Result unavailable.'),
+    runRate: '--',
+    target: '--',
+    currentInnings: currentInnings
+      ? `${currentInnings.innings_number}${currentInnings.innings_number === 1 ? 'st' : 'nd'} Innings`
+      : '--',
+    batsmen: [],
+    bowlers: [],
+    scorecard: null,
+  }
+}
+
+function normalizeLiveMatch(match) {
+  const innings = match.innings || []
+  const currentInnings = innings[innings.length - 1]
+
+  const teams = [
+    {
+      id: match.home_team_id,
+      name: match.home_team_name,
+      short_name: match.home_team_short_name,
+    },
+    {
+      id: match.away_team_id,
+      name: match.away_team_name,
+      short_name: match.away_team_short_name,
+    },
+  ]
+
+  const normalized = {
+    id: match.match_id,
     status: 'live',
-    format: 'T20',
-    tournament: 'BCCUC Premier League',
-    date: '07 Dec 2026',
-    venue: 'BCCUC Cricket Ground',
-    team1: {
-      name: 'Royal Strikers',
-      short: 'RS',
-      score: '164/5',
-      overs: '18.2',
-      batting: true,
-    },
-    team2: {
-      name: 'City Blazers',
-      short: 'CB',
-      score: '142/7',
-      overs: '20.0',
-      batting: false,
-    },
-    result: 'Royal Strikers need 25 runs from 10 balls.',
-    runRate: '8.95',
-    target: '167',
-    currentInnings: '2nd Innings',
-    batsmen: [
-      { name: 'A. Perera', runs: 64, balls: 38, fours: 6, sixes: 3 },
-      { name: 'S. Mehta', runs: 28, balls: 17, fours: 2, sixes: 1 },
-    ],
-    bowlers: [
-      { name: 'R. Khan', overs: '3.2', runs: 31, wickets: 1 },
-      { name: 'D. Shah', overs: '4.0', runs: 29, wickets: 2 },
-    ],
-  },
-  {
-  id: 'match-002',
-  status: 'upcoming',
-  format: 'T20',
-  tournament: 'BCCUC Premier League',
-  date: '08 Dec 2026',
-  time: '10:00 AM',
-  venue: 'Northside Cricket Arena',
-  team1: {
-    name: 'Harbour XI',
-    short: 'HX',
-  },
-  team2: {
-    name: 'Northside CC',
-    short: 'NC',
-  },
-},
-  {
-    id: 'match-003',
-    status: 'upcoming',
-    format: 'T20',
-    tournament: 'BCCUC Premier League',
-    date: '08 Dec 2026',
-    time: '10:00 AM',
-    venue: 'BCCUC Cricket Ground',
-    team1: { name: 'Royal Strikers', short: 'RS' },
-    team2: { name: 'Harbour XI', short: 'HX' },
-  },
-  {
-    id: 'match-004',
-    status: 'upcoming',
-    format: 'T20',
-    tournament: 'BCCUC Premier League',
-    date: '08 Dec 2026',
-    time: '02:30 PM',
-    venue: 'City Sports Stadium',
-    team1: { name: 'City Blazers', short: 'CB' },
-    team2: { name: 'Northside CC', short: 'NC' },
-  },
-  {
-    id: 'match-005',
-    status: 'completed',
-    format: 'T20',
-    tournament: 'BCCUC Premier League',
-    date: '06 Dec 2026',
-    venue: 'BCCUC Cricket Ground',
-    team1: {
-      name: 'Royal Strikers',
-      short: 'RS',
-      score: '182/6',
-      overs: '20.0',
-    },
-    team2: {
-      name: 'Northside CC',
-      short: 'NC',
-      score: '156/9',
-      overs: '20.0',
-    },
-    result: 'Royal Strikers won by 26 runs.',
-  },
-  {
-    id: 'match-006',
-    status: 'completed',
-    format: 'T20',
-    tournament: 'BCCUC Premier League',
-    date: '05 Dec 2026',
-    venue: 'Harbour Cricket Ground',
-    team1: {
-      name: 'City Blazers',
-      short: 'CB',
-      score: '147/8',
-      overs: '20.0',
-    },
-    team2: {
-      name: 'Harbour XI',
-      short: 'HX',
-      score: '148/5',
-      overs: '18.4',
-    },
-    result: 'Harbour XI won by 5 wickets.',
-  },
-]
+    format: match.match_format || 'Cricket',
+    tournament: match.tournament_name || 'BCCUC Tournament',
+    date: formatMatchDate(match.scheduled_at),
+    time: formatMatchTime(match.scheduled_at),
+    venue: match.venue || 'Venue to be announced',
+    team1: normalizeTeam(
+      teams[0],
+      innings.map((item) => ({
+        batting_team_id: item.battingTeamId,
+        runs: item.runs,
+        wickets: item.wickets,
+        legal_balls: item.legalBalls,
+        is_completed: item.isCompleted,
+      })),
+      currentInnings?.battingTeamId === teams[0].id
+    ),
+    team2: normalizeTeam(
+      teams[1],
+      innings.map((item) => ({
+        batting_team_id: item.battingTeamId,
+        runs: item.runs,
+        wickets: item.wickets,
+        legal_balls: item.legalBalls,
+        is_completed: item.isCompleted,
+      })),
+      currentInnings?.battingTeamId === teams[1].id
+    ),
+    result: 'Live match in progress.',
+    runRate: currentInnings?.legalBalls
+      ? (
+          (currentInnings.runs * 6) /
+          currentInnings.legalBalls
+        ).toFixed(2)
+      : '0.00',
+    target: innings.length > 1
+      ? String(innings[0].runs + 1)
+      : '--',
+    currentInnings: currentInnings
+      ? `${currentInnings.inningsNumber}${currentInnings.inningsNumber === 1 ? 'st' : 'nd'} Innings`
+      : '--',
+    batsmen: [],
+    bowlers: [],
+    scorecard: null,
+  }
+
+  return normalized
+}
 
 const filters = [
   { label: 'All matches', value: 'all' },
@@ -369,6 +417,16 @@ function MatchDetails({ match, onClose }) {
   const isLive = match.status === 'live'
   const isUpcoming = match.status === 'upcoming'
 
+    const playerOfMatch = match.scorecard?.playerOfMatch
+
+  const playerOfMatchBatting = match.scorecard?.innings
+    ?.flatMap((innings) => innings.batting || [])
+    .find((player) => player.player_id === playerOfMatch?.player_id)
+
+  const playerOfMatchBowling = match.scorecard?.innings
+    ?.flatMap((innings) => innings.bowling || [])
+    .find((player) => player.player_id === playerOfMatch?.player_id)
+
   return (
     <div
       className="ls-modal-backdrop"
@@ -435,10 +493,35 @@ function MatchDetails({ match, onClose }) {
               <strong>{match.result}</strong>
             </div>
 
-            {match.batsmen && (
-              <div className="ls-detail-section">
-                <h3>Batting</h3>
+                        {match.scorecardLoading && (
+              <div className="ls-detail-message">
+                <h3>Loading scorecard...</h3>
+                <p>Fetching the latest match statistics.</p>
+              </div>
+            )}
 
+            {match.scorecardError && (
+              <div className="ls-detail-message">
+                <h3>Unable to load scorecard</h3>
+                <p>{match.scorecardError}</p>
+              </div>
+            )}
+
+            {match.scorecard?.innings?.map((innings) => (
+              <div className="ls-detail-section" key={innings.inningsId}>
+                <h3>
+                  {innings.battingTeamName} — Innings {innings.inningsNumber}
+                </h3>
+
+                <p>
+                  {innings.score.runs}/{innings.score.wickets}
+                  {' · '}
+                  {innings.score.overs} overs
+                  {' · '}
+                  Run rate: {innings.score.runRate}
+                </p>
+
+                <h4>Batting</h4>
                 <div className="ls-detail-table-wrap">
                   <table className="ls-detail-table">
                     <thead>
@@ -448,29 +531,25 @@ function MatchDetails({ match, onClose }) {
                         <th>B</th>
                         <th>4s</th>
                         <th>6s</th>
+                        <th>SR</th>
                       </tr>
                     </thead>
-
                     <tbody>
-                      {match.batsmen.map((player) => (
-                        <tr key={player.name}>
-                          <td>{player.name}</td>
-                          <td>{player.runs}</td>
-                          <td>{player.balls}</td>
+                      {innings.batting.map((player) => (
+                        <tr key={player.player_id}>
+                          <td>{player.display_name || player.full_name}</td>
+                          <td>{player.runs_scored}</td>
+                          <td>{player.balls_faced}</td>
                           <td>{player.fours}</td>
                           <td>{player.sixes}</td>
+                          <td>{player.strikeRate}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </div>
-            )}
 
-            {match.bowlers && (
-              <div className="ls-detail-section">
-                <h3>Bowling</h3>
-
+                <h4>Bowling</h4>
                 <div className="ls-detail-table-wrap">
                   <table className="ls-detail-table">
                     <thead>
@@ -479,35 +558,67 @@ function MatchDetails({ match, onClose }) {
                         <th>Overs</th>
                         <th>Runs</th>
                         <th>Wickets</th>
+                        <th>Economy</th>
                       </tr>
                     </thead>
-
                     <tbody>
-                      {match.bowlers.map((player) => (
-                        <tr key={player.name}>
-                          <td>{player.name}</td>
+                      {innings.bowling.map((player) => (
+                        <tr key={player.player_id}>
+                          <td>{player.display_name || player.full_name}</td>
                           <td>{player.overs}</td>
-                          <td>{player.runs}</td>
-                          <td>{player.wickets}</td>
+                          <td>{player.runs_conceded}</td>
+                          <td>{player.wickets_taken}</td>
+                          <td>{player.economy}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+
+                <p>
+                  Extras: {innings.extras.total}
+                  {' (Byes: '}{innings.extras.byes}
+                  {', Leg byes: '}{innings.extras.legByes}
+                  {', Wides: '}{innings.extras.wides}
+                  {', No-balls: '}{innings.extras.noBalls}{')'}
+                </p>
               </div>
-            )}
+            ))}
           </>
+        )}
+
+                 {playerOfMatch && (
+          <div className="ls-detail-result">
+            PLAYER OF THE MATCH
+            <strong>
+              {playerOfMatch.display_name || playerOfMatch.full_name}
+            </strong>
+
+            {playerOfMatchBatting && (
+              <p>
+                Batting: {playerOfMatchBatting.runs_scored} runs
+                ({playerOfMatchBatting.balls_faced} balls)
+                {' · '}4s: {playerOfMatchBatting.fours}
+                {' · '}6s: {playerOfMatchBatting.sixes}
+                {' · '}SR: {playerOfMatchBatting.strikeRate}
+              </p>
+            )}
+
+            {playerOfMatchBowling && (
+              <p>
+                Bowling: {playerOfMatchBowling.wickets_taken}/
+                {playerOfMatchBowling.runs_conceded}
+                {' · '}Overs: {playerOfMatchBowling.overs}
+                {' · '}Economy: {playerOfMatchBowling.economy}
+              </p>
+            )}
+          </div>
         )}
 
         <div className="ls-modal-venue">
           <span>VENUE</span>
           <strong>{match.venue}</strong>
         </div>
-
-        <p className="ls-sample-note">
-          Sample match data — live database integration will be added
-          later.
-        </p>
       </section>
     </div>
   )
@@ -516,6 +627,87 @@ function MatchDetails({ match, onClose }) {
 function LiveScores() {
   const [activeFilter, setActiveFilter] = useState('all')
   const [selectedMatch, setSelectedMatch] = useState(null)
+  const [matches, setMatches] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+    const handleViewDetails = async (match) => {
+    setSelectedMatch({
+      ...match,
+      scorecard: null,
+      scorecardLoading: match.status !== 'upcoming',
+      scorecardError: '',
+    })
+
+    if (match.status === 'upcoming') return
+
+    try {
+      const scorecard = await getMatchScorecard(match.id)
+
+      setSelectedMatch((current) =>
+        current?.id === match.id
+          ? {
+              ...current,
+              scorecard,
+              scorecardLoading: false,
+            }
+          : current
+      )
+    } catch (err) {
+      setSelectedMatch((current) =>
+        current?.id === match.id
+          ? {
+              ...current,
+              scorecardLoading: false,
+              scorecardError:
+                err.message || 'Unable to load the scorecard.',
+            }
+          : current
+      )
+    }
+  }
+
+  useEffect(() => {
+    let active = true
+
+    const refreshMatches = async () => {
+      try {
+        const [fixtures, liveData] = await Promise.all([
+          getAllTournamentFixtures(),
+          getLiveMatches(),
+        ])
+
+        if (!active) return
+
+        const scheduledAndCompleted = fixtures
+          .filter((match) => match.status !== 'in_progress')
+          .map(normalizeFixture)
+          .filter(Boolean)
+
+        const liveMatches = liveData.map(normalizeLiveMatch)
+
+        setMatches([...liveMatches, ...scheduledAndCompleted])
+        setError('')
+      } catch (err) {
+        if (active) {
+          setError(err.message || 'Unable to load match information.')
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    refreshMatches()
+
+    const socket = connectScoreSocket(() => {
+      refreshMatches()
+    })
+
+    return () => {
+      active = false
+      socket.disconnect()
+    }
+  }, [])
 
   const filteredMatches = useMemo(() => {
     if (activeFilter === 'all') return matches
@@ -523,7 +715,7 @@ function LiveScores() {
     return matches.filter(
       (match) => match.status === activeFilter
     )
-  }, [activeFilter])
+  }, [activeFilter, matches])
 
   const liveCount = matches.filter(
     (match) => match.status === 'live'
@@ -538,8 +730,8 @@ function LiveScores() {
   ).length
 
   const liveMatch = matches.find(
-  (match) => match.status === 'live'
-)
+    (match) => match.status === 'live'
+  )
 
   return (
     <div className="ls-page">
@@ -605,9 +797,13 @@ function LiveScores() {
               </p>
             </div>
 
-            <span className="ls-data-label">
+                       <span className={`ls-data-label ${error ? 'ls-data-error' : ''}`}>
               <span />
-              Sample data
+              {loading
+                ? 'Loading match data'
+                : error
+                  ? 'Connection error'
+                  : 'Live database'}
             </span>
           </div>
 
@@ -648,7 +844,7 @@ function LiveScores() {
                 <MatchCard
                   key={match.id}
                   match={match}
-                  onViewDetails={setSelectedMatch}
+                  onViewDetails={handleViewDetails}
                 />
               ))}
             </div>
