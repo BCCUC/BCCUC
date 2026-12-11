@@ -19,6 +19,7 @@ import {
   swapScoringEnds,
   undoScoringEvent,
   redoScoringEvent,
+  activateScoringPowerPlay,
   connectScoreSocket,
   getInningsDeliveries,
 } from '../services/liveScoreService'
@@ -710,6 +711,38 @@ const currentOverDisplayNumber =
       )
     : 1
 
+  // --------------------------------------------------
+// DOUBLE-TROUBLE / POWER PLAY
+// --------------------------------------------------
+
+const powerPlayOverNumber =
+  backendInningsState?.power_play_over_number == null
+    ? null
+    : Number(backendInningsState.power_play_over_number)
+
+const nextOverNumber = innings
+  ? Math.floor(innings.legalBalls / 6) + 1
+  : 1
+
+const hasDeliveryInCurrentOver = deliveryHistory.some(
+  (delivery) =>
+    Number(delivery.overNumber) === nextOverNumber
+)
+
+const showDoubleTroubleButton = Boolean(
+  innings &&
+  !inningsComplete &&
+  powerPlayOverNumber === null
+)
+
+const canActivateDoubleTrouble = Boolean(
+  innings &&
+  !inningsComplete &&
+  powerPlayOverNumber === null &&
+  innings.legalBalls % 6 === 0 &&
+  !hasDeliveryInCurrentOver
+)
+
   const secondBattingSquad = firstInnings
     ? (scorecard?.squads || []).filter(
         (player) =>
@@ -873,6 +906,42 @@ const currentOverDisplayNumber =
       setScoringBusy(false)
     }
   }
+
+  // --------------------------------------------------
+// ACTIVATE DOUBLE-TROUBLE / POWER PLAY
+// --------------------------------------------------
+
+async function activateDoubleTrouble() {
+  if (
+    !activeInningsId ||
+    scoringBusy ||
+    !canActivateDoubleTrouble
+  ) {
+    return
+  }
+
+  try {
+    setScoringBusy(true)
+    setNotice('Activating Double-Trouble...')
+
+    await activateScoringPowerPlay(
+      activeInningsId,
+      nextOverNumber
+    )
+
+    await refreshScoringData()
+
+    setNotice(
+      `Double-Trouble activated for over ${nextOverNumber}.`
+    )
+  } catch (error) {
+    setNotice(
+      error.message || 'Unable to activate Double-Trouble.'
+    )
+  } finally {
+    setScoringBusy(false)
+  }
+}
 
   // --------------------------------------------------
   // RECORD DELIVERY
@@ -2002,6 +2071,33 @@ async function confirmRunOut() {
                           Select the outcome
                         </span>
                       </div>
+
+                     {/* DOUBLE-TROUBLE ACTIVATION */}
+
+{showDoubleTroubleButton && (
+  <div className="score-double-trouble">
+    <button
+      type="button"
+      className="score-primary-button"
+      onClick={activateDoubleTrouble}
+      disabled={scoringBusy || !canActivateDoubleTrouble}
+    >
+      {scoringBusy
+        ? 'Activating...'
+        : '⚡ Activate Double-Trouble'}
+    </button>
+
+    <p>
+  Activate before the first delivery of over {nextOverNumber}.
+</p>
+  </div>
+)}
+
+{powerPlayOverNumber !== null && (
+  <div className="score-double-trouble-active">
+    ⚡ Double-Trouble activated for over {powerPlayOverNumber}
+  </div>
+)}
 
                       <div className="score-run-buttons">
 
