@@ -187,3 +187,10 @@ export async function undoScoringEvent(inningsId) {
     }
   )
 }
+
+export async function redoScoringEvent(inningsId) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/redo`,
+    { method: 'POST' }
+  )
+}
