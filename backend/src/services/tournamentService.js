@@ -147,6 +147,12 @@ const getTournamentByIdentifier = async (identifier) => {
          FROM matches m
          WHERE m.tournament_id = $1
            AND m.toss_winner_team_id IS NOT NULL
+
+           UNION
+
+SELECT tt.team_id
+FROM tournament_teams tt
+WHERE tt.tournament_id = $1
        ) participating
        JOIN teams tm ON tm.id = participating.team_id
        ORDER BY tm.name`,
@@ -215,6 +221,12 @@ const getTournamentByIdentifier = async (identifier) => {
              SELECT mp.team_id
              FROM match_players mp
              WHERE mp.match_id = m.id
+
+            UNION
+
+SELECT mt.team_id
+FROM match_teams mt
+WHERE mt.match_id = m.id
 
              UNION
 

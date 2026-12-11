@@ -481,8 +481,9 @@ const finalizeRegularMatchResult = async (
 
 const startInnings = async ({
   matchId,
-  inningsType = "regular",
   inningsNumber,
+  oversPerInnings,
+  inningsType = "regular",
   superOverNumber = null,
   battingTeamId,
   bowlingTeamId,
@@ -553,7 +554,7 @@ const startInnings = async ({
           m.match_type,
           m.status,
           m.batting_first_team_id,
-          t.overs_per_innings
+          m.overs_per_innings
         FROM matches m
         JOIN tournaments t ON t.id = m.tournament_id
         WHERE m.id = $1
@@ -692,14 +693,52 @@ const startInnings = async ({
       );
     }
 
-    const oversLimit =
-      inningsType === "super_over"
-        ? 1
-        : Number(match.overs_per_innings);
+   let oversLimit;
 
-    if (!Number.isInteger(oversLimit) || oversLimit < 1) {
-      throw new Error("The innings overs limit is invalid.");
-    }
+if (inningsType === "super_over") {
+  // Super Over always has one over.
+  oversLimit = 1;
+} else if (Number(inningsNumber) === 1) {
+  // Scorer selects 2, 3, or 4 overs for the match.
+  const selectedOvers = Number(oversPerInnings ?? 4);
+
+  if (![2, 3, 4].includes(selectedOvers)) {
+    throw new Error("Overs per innings must be 2, 3, or 4.");
+  }
+
+  // Save the selection only if no innings record exists.
+  const savedOversResult = await client.query(
+    `
+      UPDATE matches AS m
+      SET
+        overs_per_innings = $2,
+        updated_at = NOW()
+      WHERE m.id = $1
+        AND NOT EXISTS (
+          SELECT 1
+          FROM innings AS i
+          WHERE i.match_id = m.id
+        )
+      RETURNING m.overs_per_innings
+    `,
+    [matchId, selectedOvers]
+  );
+
+  if (savedOversResult.rowCount === 0) {
+    throw new Error(
+      "The overs selection is locked because an innings has already been created."
+    );
+  }
+
+  oversLimit = Number(savedOversResult.rows[0].overs_per_innings);
+} else {
+  // Second regular innings uses the saved match-level limit.
+  oversLimit = Number(match.overs_per_innings);
+}
+
+if (!Number.isInteger(oversLimit) || oversLimit < 1) {
+  throw new Error("The innings overs limit is invalid.");
+}
 
     // Create the innings.
     const inningsResult = await client.query(
@@ -896,8 +935,7 @@ const getInningsState = async (inningsId) => {
         s.next_batting_position,
         s.last_event_number,
 
-        t.overs_per_innings,
-
+m.overs_per_innings,
                 (
           SELECT (ie.payload->>'overNumber')::integer
           FROM innings_events ie
@@ -911,8 +949,6 @@ const getInningsState = async (inningsId) => {
       FROM innings i
       JOIN innings_state s ON s.innings_id = i.id
       JOIN matches m ON m.id = i.match_id
-      JOIN tournaments t ON t.id = m.tournament_id
-
       WHERE i.id = $1
     `,
     [inningsId]
@@ -933,6 +969,98 @@ const getInningsState = async (inningsId) => {
     overs: Math.floor(row.legal_balls / 6),
     balls: row.legal_balls % 6,
   };
+};
+
+const getInningsDeliveries = async (inningsId, limit = 24) => {
+  validateId(inningsId, "Innings ID");
+
+  const safeLimit = Math.min(
+    Math.max(Number(limit) || 24, 1),
+    60
+  );
+
+  const result = await pool.query(
+    `
+      SELECT
+        d.id,
+        d.delivery_number,
+        d.over_number,
+        d.ball_in_over,
+        d.batter_runs,
+        d.byes,
+        d.leg_byes,
+        d.wides,
+        d.no_balls,
+        d.penalty_runs,
+        d.total_runs,
+        d.is_legal_delivery,
+        d.dismissal_type,
+        d.dismissed_player_id,
+        d.fielder_id,
+
+        striker.full_name AS striker_name,
+        non_striker.full_name AS non_striker_name,
+        bowler.full_name AS bowler_name,
+        dismissed.full_name AS dismissed_player_name,
+        fielder.full_name AS fielder_name,
+
+        e.payload->>'adjustedTeamRuns' AS adjusted_team_runs,
+        e.payload->>'runsCompleted' AS runs_completed,
+        e.payload->>'battersCrossed' AS batters_crossed,
+        e.payload->>'isPowerPlayDelivery' AS is_power_play_delivery
+
+      FROM deliveries d
+
+      JOIN innings_events e
+        ON e.delivery_id = d.id
+        AND e.innings_id = d.innings_id
+        AND e.event_type = 'delivery'
+        AND e.undone_at IS NULL
+
+      LEFT JOIN players striker
+        ON striker.id = d.striker_id
+
+      LEFT JOIN players non_striker
+        ON non_striker.id = d.non_striker_id
+
+      LEFT JOIN players bowler
+        ON bowler.id = d.bowler_id
+
+      LEFT JOIN players dismissed
+        ON dismissed.id = d.dismissed_player_id
+
+      LEFT JOIN players fielder
+        ON fielder.id = d.fielder_id
+
+      WHERE d.innings_id = $1
+
+      ORDER BY d.delivery_number DESC
+
+      LIMIT $2
+    `,
+    [inningsId, safeLimit]
+  );
+
+  return result.rows.reverse().map((delivery) => ({
+    ...delivery,
+    deliveryNumber: Number(delivery.delivery_number),
+    overNumber: Number(delivery.over_number),
+    ballInOver: Number(delivery.ball_in_over),
+    batterRuns: Number(delivery.batter_runs),
+    byes: Number(delivery.byes),
+    legByes: Number(delivery.leg_byes),
+    wides: Number(delivery.wides),
+    noBalls: Number(delivery.no_balls),
+    penaltyRuns: Number(delivery.penalty_runs),
+    totalRuns: Number(delivery.total_runs),
+    adjustedTeamRuns: Number(
+      delivery.adjusted_team_runs ?? delivery.total_runs
+    ),
+    runsCompleted: Number(delivery.runs_completed ?? 0),
+    battersCrossed: delivery.batters_crossed === "true",
+    isPowerPlayDelivery:
+      delivery.is_power_play_delivery === "true",
+  }));
 };
 
 const enforceFourthOverBowlerRule = async (
@@ -1030,10 +1158,9 @@ const getBowlerEligibility = async (inningsId) => {
         m.tournament_id,
         m.match_number,
         m.match_type,
-        t.overs_per_innings
+m.overs_per_innings
       FROM innings i
       JOIN matches m ON m.id = i.match_id
-      JOIN tournaments t ON t.id = m.tournament_id
       WHERE i.id = $1
     `,
     [inningsId]
@@ -1200,7 +1327,7 @@ const getLiveMatches = async () => {
               'legalBalls', i.legal_balls,
               'overs', i.legal_balls / 6,
               'balls', i.legal_balls % 6,
-              'oversLimit', t.overs_per_innings,
+              'oversLimit', m.overs_per_innings,
               'byes', i.byes,
               'legByes', i.leg_byes,
               'wides', i.wides,
@@ -1267,8 +1394,7 @@ const getMatchScorecard = async (matchId) => {
         t.name AS tournament_name,
         t.season_name,
         t.match_format,
-        t.overs_per_innings,
-
+m.overs_per_innings AS match_overs_per_innings,
         (
           SELECT json_build_object(
             'id', tm.id,
@@ -1496,7 +1622,7 @@ const getMatchScorecard = async (matchId) => {
         wickets: Number(row.wickets),
         legalBalls,
         overs: `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`,
-        oversLimit: match.overs_per_innings,
+        oversLimit: match.match_overs_per_innings,
         runRate: legalBalls > 0
           ? Number((totalRuns / (legalBalls / 6)).toFixed(2))
           : 0,
@@ -2049,11 +2175,10 @@ const recordDelivery = async ({
           m.tournament_id,
           m.match_number,
           m.match_type,
-          t.overs_per_innings
+m.overs_per_innings
         FROM innings i
         JOIN innings_state s ON s.innings_id = i.id
         JOIN matches m ON m.id = i.match_id
-        JOIN tournaments t ON t.id = m.tournament_id
         WHERE i.id = $1
         FOR UPDATE OF i, s, m
       `,
@@ -2802,11 +2927,10 @@ const activatePowerPlay = async ({
           s.next_batting_position,
           s.last_event_number,
           m.status AS match_status,
-          t.overs_per_innings
+m.overs_per_innings
         FROM innings i
         JOIN innings_state s ON s.innings_id = i.id
         JOIN matches m ON m.id = i.match_id
-        JOIN tournaments t ON t.id = m.tournament_id
         WHERE i.id = $1
         FOR UPDATE OF i, s, m
       `,
@@ -3009,12 +3133,11 @@ const changeBowler = async ({
           m.tournament_id,
           m.match_number,
           m.match_type,
-          t.overs_per_innings,
+m.overs_per_innings,
           i.innings_type
         FROM innings i
         JOIN innings_state s ON s.innings_id = i.id
         JOIN matches m ON m.id = i.match_id
-        JOIN tournaments t ON t.id = m.tournament_id
         WHERE i.id = $1
         FOR UPDATE OF i, s, m
       `,
@@ -4378,4 +4501,5 @@ module.exports = {
   undoLastEvent,
   getPlayerOfMatchRecommendations,
   selectPlayerOfMatch,
+  getInningsDeliveries
 };

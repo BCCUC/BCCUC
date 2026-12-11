@@ -7,6 +7,7 @@ const {
   getMatchScorecard,
   getPlayerOfMatchRecommendations,
   selectPlayerOfMatch,
+  getInningsDeliveries,
   changeBowler: changeBowlerService,
   activatePowerPlay: activatePowerPlayService,
   changeBatter: changeBatterService,
@@ -374,6 +375,24 @@ const undoLastScoringEvent = async (req, res, next) => {
   }
 };
 
+
+const getPublicInningsDeliveries = async (req, res, next) => {
+  try {
+    const deliveries = await getInningsDeliveries(
+      req.params.inningsId
+    );
+
+    return res.status(200).json({
+      success: true,
+      count: deliveries.length,
+      data: deliveries,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+
 module.exports = {
   getPublicInningsState,
   getPublicBowlerEligibility,
@@ -389,4 +408,5 @@ module.exports = {
   getPublicMatchScorecard,
   getPublicPlayerOfMatchRecommendations,
   selectMatchPlayerOfMatch,
+  getPublicInningsDeliveries
 };
