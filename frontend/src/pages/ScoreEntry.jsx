@@ -148,6 +148,8 @@ function ScoreEntry() {
 
   const [showRunOutPrompt, setShowRunOutPrompt] = useState(false)
   const [runOutRunsCompleted, setRunOutRunsCompleted] = useState('0')
+
+  const [nextBowlerId, setNextBowlerId] = useState('')
   // --------------------------------------------------
   // LOAD TOURNAMENTS
   // --------------------------------------------------
@@ -668,6 +670,20 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
     backendInningsState?.is_completed
   )
 
+  const overNeedsNewBowler = Boolean(
+  innings &&
+  innings.legalBalls > 0 &&
+  innings.legalBalls % 6 === 0 &&
+  innings.legalBalls < innings.oversLimit * 6 &&
+  !inningsComplete
+)
+
+const nextBowlerOptions = bowlingOptions.filter(
+  (player) =>
+    String(player.player_id) !==
+    String(backendInningsState?.current_bowler_id)
+)
+
   const target = firstInnings
     ? Number(firstInnings.score?.runs || 0) + 1
     : null
@@ -1026,29 +1042,44 @@ async function confirmRunOut() {
   // --------------------------------------------------
 
   async function changeBowler(newBowlerId) {
-    if (!activeInningsId || !newBowlerId || scoringBusy) {
-      return
-    }
-
-    try {
-      setScoringBusy(true)
-
-      await changeScoringBowler(
-        activeInningsId,
-        newBowlerId
-      )
-
-      await refreshScoringData()
-
-      setNotice('Bowler changed successfully.')
-    } catch (error) {
-      setNotice(
-        error.message || 'Unable to change the bowler.'
-      )
-    } finally {
-      setScoringBusy(false)
-    }
+  if (
+    !activeInningsId ||
+    !newBowlerId ||
+    scoringBusy ||
+    !overNeedsNewBowler
+  ) {
+    return
   }
+
+  if (
+    String(newBowlerId) ===
+    String(backendInningsState?.current_bowler_id)
+  ) {
+    setNotice('The previous bowler cannot bowl the next over.')
+    return
+  }
+
+  try {
+    setScoringBusy(true)
+    setNotice('Updating the next bowler...')
+
+    await changeScoringBowler(
+      activeInningsId,
+      newBowlerId
+    )
+
+    await refreshScoringData()
+
+    setNextBowlerId('')
+    setNotice('New bowler selected. Scoring can continue.')
+  } catch (error) {
+    setNotice(
+      error.message || 'Unable to change the bowler.'
+    )
+  } finally {
+    setScoringBusy(false)
+  }
+}
 
   // --------------------------------------------------
   // SWAP BATTERS
@@ -1663,6 +1694,53 @@ async function confirmRunOut() {
 
               </section>
 
+              {overNeedsNewBowler && (
+  <section className="score-panel score-next-bowler">
+    <span className="score-panel-eyebrow">
+      OVER COMPLETED
+    </span>
+
+    <h3>Over finished! Select the next bowler.</h3>
+
+    <p>
+      The previous bowler cannot bowl two consecutive overs.
+      Scoring is locked until a new bowler is selected.
+    </p>
+
+    <label className="score-extra-input">
+      Next bowler
+
+      <select
+        value={nextBowlerId}
+        onChange={(event) =>
+          setNextBowlerId(event.target.value)
+        }
+        disabled={scoringBusy}
+      >
+        <option value="">Select a different bowler</option>
+
+        {nextBowlerOptions.map((player) => (
+          <option
+            key={player.player_id}
+            value={player.player_id}
+          >
+            {getPlayerName(player)}
+          </option>
+        ))}
+      </select>
+    </label>
+
+    <button
+      type="button"
+      className="score-primary-button"
+      onClick={() => changeBowler(nextBowlerId)}
+      disabled={scoringBusy || !nextBowlerId}
+    >
+      {scoringBusy ? 'Updating...' : 'Confirm next bowler'}
+    </button>
+  </section>
+)}
+
               {/* SCORING GRID */}
 
               <div className="score-entry-grid">
@@ -1824,30 +1902,6 @@ async function confirmRunOut() {
                         </span>
                         <h3>Bowling figures</h3>
                       </div>
-
-                      {!inningsComplete && (
-                        <select
-                          className="score-bowler-select"
-                          value={
-                            backendInningsState?.current_bowler_id || ''
-                          }
-                          onChange={(event) =>
-                            changeBowler(event.target.value)
-                          }
-                          disabled={scoringBusy}
-                        >
-                          <option value="">Select bowler</option>
-
-                          {bowlingOptions.map((player) => (
-                            <option
-                              key={player.player_id}
-                              value={player.player_id}
-                            >
-                              {getPlayerName(player)}
-                            </option>
-                          ))}
-                        </select>
-                      )}
                     </div>
 
                     <div className="score-bowler-stats">
@@ -1888,7 +1942,11 @@ async function confirmRunOut() {
                   {/* SCORING CONTROLS */}
 
                   {!inningsComplete && (
-                    <section className="score-panel score-controls-panel">
+                    <section
+  className={`score-panel score-controls-panel ${
+    overNeedsNewBowler ? 'over-locked' : ''
+  }`}
+>
 
                       <div className="score-panel-heading">
                         <div>
@@ -2302,26 +2360,27 @@ async function confirmRunOut() {
                     </div>
 
                     <div className="score-current-over">
-                      <div className="current-over-deliveries">
+                     <div className="current-over-deliveries">
   {deliveryHistory
     .filter((delivery) => {
-      const currentOver = Math.floor(
-        Number(backendInningsState?.legal_balls || 0) / 6
-      );
+      const currentOver =
+        Math.floor(
+          Number(backendInningsState?.legal_balls || 0) / 6
+        ) + 1;
 
-      return delivery.overNumber === currentOver;
+      return Number(delivery.overNumber) === currentOver;
     })
     .map((delivery) => (
       <span
-  key={delivery.id}
-  className={`current-over-ball ${
-    (delivery.dismissalType || delivery.dismissal_type)
-      ? 'wicket'
-      : ''
-  }`}
->
-  {getDeliveryDisplay(delivery)}
-</span>
+        key={delivery.id}
+        className={`current-over-ball ${
+          (delivery.dismissalType || delivery.dismissal_type)
+            ? 'wicket'
+            : ''
+        }`}
+      >
+        {getDeliveryDisplay(delivery)}
+      </span>
     ))}
 </div>
                     </div>

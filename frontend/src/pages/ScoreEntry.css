@@ -1500,3 +1500,31 @@
     transition: none;
   }
 }
+
+.score-next-bowler {
+  margin-bottom: 20px;
+  border: 1px solid #e6a23c;
+}
+
+.score-next-bowler h3 {
+  margin: 10px 0;
+}
+
+.score-next-bowler p {
+  margin-bottom: 16px;
+}
+
+.score-next-bowler .score-primary-button {
+  margin-top: 14px;
+}
+
+.score-controls-panel.over-locked {
+  border-color: #e6a23c;
+}
+
+.score-controls-panel.over-locked .score-run-button:disabled,
+.score-controls-panel.over-locked .score-extras-buttons button:disabled,
+.score-controls-panel.over-locked .score-wicket-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
