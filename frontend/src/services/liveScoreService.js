@@ -77,3 +77,113 @@ export function connectScoreSocket(onScoreUpdate) {
 
   return socket
 }
+
+// Fetch the authoritative state of an innings.
+export async function getInningsState(inningsId) {
+  const response = await apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}`
+  )
+
+  return response.data
+}
+
+// Fetch delivery history for an existing innings.
+export async function getInningsDeliveries(inningsId) {
+  const response = await apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/deliveries`
+  )
+
+  return response.data
+}
+
+// Fetch eligible bowlers for the current innings.
+export async function getBowlerEligibility(inningsId) {
+  const response = await apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/bowler-eligibility`
+  )
+
+  return response.data
+}
+
+// Start an innings.
+export async function startScoringInnings(payload) {
+  return apiRequest('/scores/innings/start', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+// Record a delivery.
+export async function addScoringDelivery(inningsId, payload) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/deliveries`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  )
+}
+
+// Activate Power Play.
+export async function activateScoringPowerPlay(inningsId, overNumber) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/power-play`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ overNumber }),
+    }
+  )
+}
+
+// Change the current bowler.
+export async function changeScoringBowler(inningsId, newBowlerId) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/bowler`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ newBowlerId }),
+    }
+  )
+}
+
+// Replace a batter.
+export async function changeScoringBatter(inningsId, payload) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/batter`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  )
+}
+
+// Swap the batting ends.
+export async function swapScoringEnds(inningsId) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/swap-ends`,
+    {
+      method: 'POST',
+    }
+  )
+}
+
+// Complete an innings.
+export async function completeScoringInnings(inningsId, reason) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/complete`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }
+  )
+}
+
+// Undo the last scoring event.
+export async function undoScoringEvent(inningsId) {
+  return apiRequest(
+    `/scores/innings/${encodeURIComponent(inningsId)}/undo`,
+    {
+      method: 'POST',
+    }
+  )
+}

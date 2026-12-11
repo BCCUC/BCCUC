@@ -1,57 +1,30 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
 import './ScoreEntry.css'
 
-const teams = ['Royal Strikers', 'City Blazers']
-const competitions = ['Unity Complex Premier League', 'BCCUC Interface Series']
-const oversOptions = [5, 10, 15, 20, 25, 30, 40, 50]
+import {
+  getTournamentDetails,
+  getTournaments,
+} from '../services/tournamentService'
 
-const teamPlayers = {
-  'Royal Strikers': [
-    'Ashen Perera', 'Rahul Khan', 'Sahil Mehta', 'Dasun Fernando',
-    'Tarun Rao', 'Milan Silva', 'Nuwan Jay', 'K. Perera',
-    'A. Fernando', 'R. Sharma', 'M. Jayasuriya',
-  ],
-  'City Blazers': [
-    'Arjun Patel', 'Vikram Singh', 'Nikhil Rao', 'Karan Mehta',
-    'Rohan Das', 'Dev Silva', 'Amit Kumar', 'S. Fernando',
-    'P. Jay', 'D. Kumar', 'M. Shah',
-  ],
-}
-
-const clone = (value) => JSON.parse(JSON.stringify(value))
-
-function createInnings(battingTeam, bowlingTeam, overs) {
-  return {
-    battingTeam,
-    bowlingTeam,
-    oversLimit: Number(overs),
-    total: 0,
-    wickets: 0,
-    legalBalls: 0,
-    strikerIndex: 0,
-    nonStrikerIndex: 1,
-    nextBatterIndex: 2,
-    batsmen: teamPlayers[battingTeam].map((name) => ({
-      name,
-      runs: 0,
-      balls: 0,
-      out: false,
-    })),
-    bowler: {
-      name: teamPlayers[bowlingTeam][7],
-      runs: 0,
-      wickets: 0,
-      balls: 0,
-    },
-    deliveries: [],
-  }
-}
+import {
+  getInningsState,
+  getMatchScorecard,
+  startScoringInnings,
+  addScoringDelivery,
+  changeScoringBowler,
+  changeScoringBatter,
+  swapScoringEnds,
+  undoScoringEvent,
+  connectScoreSocket,
+  getInningsDeliveries,
+} from '../services/liveScoreService'
 
 function getOvers(balls) {
-  return `${Math.floor(balls / 6)}.${balls % 6}`
+  const legalBalls = Number(balls || 0)
+  return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`
 }
 
 function getStrikeRate(runs, balls) {
@@ -66,38 +39,39 @@ function getRunRate(total, balls) {
   return balls ? ((total / balls) * 6).toFixed(2) : '0.00'
 }
 
-function getResult(first, second) {
-  if (second.total === first.total) {
-    return {
-      winner: null,
-      text: 'Match tied',
-      type: 'tie',
-    }
-  }
-
-  if (second.total > first.total) {
-    const wicketsLeft = Math.max(0, second.batsmen.length - 1 - second.wickets)
-    return {
-      winner: second.battingTeam,
-      text: `${second.battingTeam} won by ${wicketsLeft} wicket${wicketsLeft === 1 ? '' : 's'}`,
-      type: 'win',
-    }
-  }
-
-  const margin = first.total - second.total
-  return {
-    winner: first.battingTeam,
-    text: `${first.battingTeam} won by ${margin} run${margin === 1 ? '' : 's'}`,
-    type: 'win',
-  }
+function getPlayerName(player) {
+  return player?.display_name || player?.full_name || ''
 }
 
 function ScoreEntry() {
-  const [competition, setCompetition] = useState(competitions[0])
-  const [homeTeam, setHomeTeam] = useState(teams[0])
-  const [awayTeam, setAwayTeam] = useState(teams[1])
-  const [oversLimit, setOversLimit] = useState('20')
-  const [customOvers, setCustomOvers] = useState('')
+  const [searchParams] = useSearchParams()
+  const resumeMatchId = searchParams.get('matchId')
+  const shouldResume = searchParams.get('resume') === '1'
+
+  const [fixtures, setFixtures] = useState([])
+  const [selectedMatchId, setSelectedMatchId] = useState('')
+  const [fixturesLoading, setFixturesLoading] = useState(false)
+
+  const [tournaments, setTournaments] = useState([])
+  const [selectedTournamentId, setSelectedTournamentId] = useState('')
+  const [tournamentsLoading, setTournamentsLoading] = useState(true)
+
+  const [scorecard, setScorecard] = useState(null)
+  const [scorecardLoading, setScorecardLoading] = useState(false)
+  const [scorecardError, setScorecardError] = useState('')
+
+  const [activeInningsId, setActiveInningsId] = useState(null)
+  const [backendInningsState, setBackendInningsState] = useState(null)
+  const [backendStateLoading, setBackendStateLoading] = useState(false)
+
+  const [openingStrikerId, setOpeningStrikerId] = useState('')
+  const [openingNonStrikerId, setOpeningNonStrikerId] = useState('')
+  const [openingBowlerId, setOpeningBowlerId] = useState('')
+
+  const [secondStrikerId, setSecondStrikerId] = useState('')
+  const [secondNonStrikerId, setSecondNonStrikerId] = useState('')
+  const [secondBowlerId, setSecondBowlerId] = useState('')
+
   const [tossWinner, setTossWinner] = useState('')
   const [tossDecision, setTossDecision] = useState('bat')
 
@@ -107,349 +81,1004 @@ function ScoreEntry() {
     innings: [],
     result: null,
   })
-  const [history, setHistory] = useState([])
-  const [notice, setNotice] = useState('Complete the match setup to begin.')
+
+  const [scoringBusy, setScoringBusy] = useState(false)
+
+  const [notice, setNotice] = useState(
+    'Complete the match setup to begin.'
+  )
+
   const [showChangeBatter, setShowChangeBatter] = useState(false)
   const [changeEnd, setChangeEnd] = useState('striker')
-  const [selectedBatterIndex, setSelectedBatterIndex] = useState('')
-  const [bowlerName, setBowlerName] = useState('')
+  const [replacementBatterId, setReplacementBatterId] = useState('')
 
-  const innings = match.innings[match.currentInnings - 1] || null
-  const firstInnings = match.innings[0] || null
-  const secondInnings = match.innings[1] || null
+  const [dismissalType, setDismissalType] = useState('bowled')
+  const [dismissedPlayerId, setDismissedPlayerId] = useState('')
+  const [incomingBatterId, setIncomingBatterId] = useState('')
+  const [fielderId, setFielderId] = useState('')
 
-  const inningsComplete = innings
-    ? innings.wickets >= innings.batsmen.length - 1 ||
-      innings.legalBalls >= innings.oversLimit * 6
-    : false
+  const [byeRuns, setByeRuns] = useState('1')
+  const [legByeRuns, setLegByeRuns] = useState('1')
+  const [runsCompleted, setRunsCompleted] = useState('1')
 
-  const target = firstInnings ? firstInnings.total + 1 : null
-  const chasing = match.currentInnings === 2
-  const striker = innings?.batsmen[innings.strikerIndex]
-  const nonStriker = innings?.batsmen[innings.nonStrikerIndex]
-  const wicketsRemaining = innings
-    ? Math.max(0, innings.batsmen.length - 1 - innings.wickets)
-    : 0
+  const [selectedOversPerInnings, setSelectedOversPerInnings] = useState('4')
 
-  const battingFirst = tossDecision === 'bat' ? tossWinner : (
-    tossWinner === homeTeam ? awayTeam : homeTeam
-  )
-  const bowlingFirst = battingFirst === homeTeam ? awayTeam : homeTeam
+  const [deliveryHistory, setDeliveryHistory] = useState([]);
 
-  function saveHistory() {
-    setHistory((previous) => [...previous, clone(match)])
-  }
+  const [isResumeLoading, setIsResumeLoading] = useState(false)
+  const [resumeError, setResumeError] = useState('')
+  // --------------------------------------------------
+  // LOAD TOURNAMENTS
+  // --------------------------------------------------
 
-  function startFirstInnings() {
-    if (!tossWinner) {
-      setNotice('Please select the toss-winning team.')
-      return
-    }
+  useEffect(() => {
+    let active = true
 
-    if (homeTeam === awayTeam) {
-      setNotice('Please select two different teams.')
-      return
-    }
+    async function loadTournaments() {
+      try {
+        const response = await getTournaments({
+          page: 1,
+          limit: 100,
+        })
 
-    const selectedOvers = Number(customOvers || oversLimit)
-    if (!selectedOvers || selectedOvers < 1 || selectedOvers > 50) {
-      setNotice('Enter a valid overs limit between 1 and 50.')
-      return
-    }
-
-    const battingTeam = tossDecision === 'bat'
-      ? tossWinner
-      : tossWinner === homeTeam ? awayTeam : homeTeam
-    const bowlingTeam = battingTeam === homeTeam ? awayTeam : homeTeam
-
-    setHistory([])
-    setMatch({
-      status: 'live',
-      currentInnings: 1,
-      innings: [createInnings(battingTeam, bowlingTeam, selectedOvers)],
-      result: null,
-    })
-    setBowlerName(teamPlayers[bowlingTeam][7])
-    setNotice(`${battingTeam} will bat first.`)
-  }
-
-  function startSecondInnings() {
-    if (!firstInnings || !inningsComplete || match.currentInnings !== 1) return
-
-    const nextInnings = createInnings(
-      firstInnings.bowlingTeam,
-      firstInnings.battingTeam,
-      firstInnings.oversLimit,
-    )
-
-    saveHistory()
-    setMatch((previous) => ({
-      ...previous,
-      status: 'live',
-      currentInnings: 2,
-      innings: [previous.innings[0], nextInnings],
-      result: null,
-    }))
-    setBowlerName(nextInnings.bowler.name)
-    setNotice(`${nextInnings.battingTeam} need ${firstInnings.total + 1} runs to win.`)
-  }
-
-  function completeMatch(updatedMatch) {
-    const first = updatedMatch.innings[0]
-    const second = updatedMatch.innings[1]
-    const result = getResult(first, second)
-
-    return {
-      ...updatedMatch,
-      status: 'completed',
-      result,
-    }
-  }
-
-  function applyInningsUpdate(updatedInnings) {
-    setMatch((previous) => {
-      const updatedInningsList = [...previous.innings]
-      updatedInningsList[previous.currentInnings - 1] = updatedInnings
-
-      const updatedMatch = {
-        ...previous,
-        innings: updatedInningsList,
-      }
-
-      if (previous.currentInnings === 2) {
-        const chasedTarget = updatedInnings.total >= target
-        const allOut = updatedInnings.wickets >= updatedInnings.batsmen.length - 1
-        const oversFinished = updatedInnings.legalBalls >= updatedInnings.oversLimit * 6
-
-        if (chasedTarget || allOut || oversFinished) {
-          return completeMatch(updatedMatch)
+        if (active) {
+          setTournaments(response.data || [])
+        }
+      } catch (error) {
+        if (active) {
+          setNotice(error.message || 'Unable to load tournaments.')
+        }
+      } finally {
+        if (active) {
+          setTournamentsLoading(false)
         }
       }
+    }
 
-      return updatedMatch
-    })
+    loadTournaments()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // --------------------------------------------------
+  // LOAD FIXTURES
+  // --------------------------------------------------
+
+  useEffect(() => {
+    let active = true
+
+    async function loadFixtures() {
+      if (!selectedTournamentId) {
+        setFixtures([])
+        setSelectedMatchId('')
+        return
+      }
+
+      setFixturesLoading(true)
+      setFixtures([])
+
+      try {
+        const response = await getTournamentDetails(
+          selectedTournamentId
+        )
+
+        if (active) {
+          setFixtures(response.data?.matches || [])
+        }
+      } catch (error) {
+        if (active) {
+          setNotice(
+            error.message || 'Unable to load tournament fixtures.'
+          )
+        }
+      } finally {
+        if (active) {
+          setFixturesLoading(false)
+        }
+      }
+    }
+
+    loadFixtures()
+
+    return () => {
+      active = false
+    }
+  }, [selectedTournamentId])
+
+  // --------------------------------------------------
+  // LOAD MATCH SCORECARD
+  // --------------------------------------------------
+
+  useEffect(() => {
+    let active = true
+
+    async function loadMatchScorecard() {
+      if (!selectedMatchId) {
+  setScorecard(null)
+  setScorecardError('')
+  setActiveInningsId(null)
+  setBackendInningsState(null)
+  setSelectedOversPerInnings('4')
+  return
+}
+
+      setScorecardLoading(true)
+      setScorecard(null)
+      setScorecardError('')
+
+      try {
+        const data = await getMatchScorecard(selectedMatchId)
+
+        if (active) {
+  setScorecard(data)
+  setSelectedOversPerInnings(
+    String(data.match?.match_overs_per_innings ?? 4)
+  )
+}
+
+        if (active) {
+          setScorecard(data)
+        }
+      } catch (error) {
+        if (active) {
+          setScorecardError(
+            error.message || 'Unable to load match squads.'
+          )
+        }
+      } finally {
+        if (active) {
+          setScorecardLoading(false)
+        }
+      }
+    }
+
+    loadMatchScorecard()
+
+    return () => {
+      active = false
+    }
+  }, [selectedMatchId])
+
+  // --------------------------------------------------
+  // RESUME EXISTING MATCH
+  // --------------------------------------------------
+
+  useEffect(() => {
+    if (!shouldResume || !resumeMatchId) return
+
+    let active = true
+
+    async function resumeExistingMatch() {
+      setIsResumeLoading(true)
+      setResumeError('')
+
+      try {
+        // Load the existing match scorecard.
+        const existingScorecard = await getMatchScorecard(resumeMatchId)
+
+        if (!active) return
+
+        // Find the unfinished innings. Never create a new innings here.
+        const unfinishedInnings = [
+          ...(existingScorecard.innings || []),
+        ]
+          .filter((item) => !item.isCompleted)
+          .sort(
+            (a, b) =>
+              Number(b.inningsNumber) - Number(a.inningsNumber)
+          )
+
+        if (unfinishedInnings.length === 0) {
+          throw new Error(
+            'No unfinished innings was found for this match.'
+          )
+        }
+
+        const existingInnings = unfinishedInnings[0]
+        const inningsId = existingInnings.inningsId
+
+        if (!inningsId) {
+          throw new Error(
+            'The existing innings ID could not be found.'
+          )
+        }
+
+        // Restore the existing innings state and delivery history.
+        const [state, deliveries] = await Promise.all([
+          getInningsState(inningsId),
+          getInningsDeliveries(inningsId),
+        ])
+
+        if (!active) return
+
+        // Restore the tournament selection if the match provides it.
+        const tournamentId =
+          existingScorecard.match?.tournament_id ||
+          existingScorecard.match?.tournamentId
+
+        if (tournamentId) {
+          setSelectedTournamentId(String(tournamentId))
+        }
+
+        // Restore the selected match and its existing scorecard.
+        setSelectedMatchId(String(resumeMatchId))
+        setScorecard(existingScorecard)
+
+        setSelectedOversPerInnings(
+          String(
+            existingScorecard.match?.match_overs_per_innings || 4
+          )
+        )
+
+        // Restore the active innings. This does not start a new innings.
+        setActiveInningsId(inningsId)
+        setBackendInningsState(state)
+        setDeliveryHistory(deliveries || [])
+
+        // Switch the page from setup mode to live scoring mode.
+        setMatch({
+          status: 'live',
+          currentInnings: Number(state.innings_number),
+          innings: [],
+          result: null,
+        })
+
+        setNotice('Existing match restored. You can continue scoring.')
+      } catch (error) {
+  console.error('RESUME MATCH ERROR:', error)
+
+  if (active) {
+    setResumeError(
+      error?.response?.data?.message ||
+      error.message ||
+      'Unable to resume this match.'
+    )
+  }
+} finally {
+  if (active) {
+    setIsResumeLoading(false)
+  }
+}
+    }
+
+    resumeExistingMatch()
+
+    return () => {
+      active = false
+    }
+  }, [shouldResume, resumeMatchId])
+
+  // --------------------------------------------------
+  // REFRESH BACKEND SCORING DATA
+  // --------------------------------------------------
+
+  async function refreshScoringData(inningsId = activeInningsId) {
+    if (!inningsId || !selectedMatchId) return
+
+    const [state, updatedScorecard, deliveries] = await Promise.all([
+  getInningsState(inningsId),
+  getMatchScorecard(selectedMatchId),
+  getInningsDeliveries(inningsId),
+]);
+
+setBackendInningsState(state);
+setScorecard(updatedScorecard);
+setDeliveryHistory(deliveries);
   }
 
-  function saveDelivery({
-  id: deliveryId,
-  label,
-  batterRuns = 0,
-  extraRuns = 0,
-  legal = true,
-  wicket = false,
-  bowlerRuns = batterRuns + extraRuns,
-  rotateOnOdd = true,
-}) {
-    if (!innings || inningsComplete || match.status !== 'live') {
-      setNotice('This innings is complete.')
+  // --------------------------------------------------
+  // LOAD ACTIVE INNINGS
+  // --------------------------------------------------
+
+  useEffect(() => {
+    let active = true
+
+    async function loadBackendInnings() {
+      if (!activeInningsId || !selectedMatchId) {
+        setBackendInningsState(null)
+        return
+      }
+
+      setBackendStateLoading(true)
+
+      try {
+        const [state, updatedScorecard] = await Promise.all([
+          getInningsState(activeInningsId),
+          getMatchScorecard(selectedMatchId),
+        ])
+
+        if (active) {
+          setBackendInningsState(state)
+          setScorecard(updatedScorecard)
+        }
+      } catch (error) {
+        if (active) {
+          setNotice(
+            error.message || 'Unable to load the live innings state.'
+          )
+        }
+      } finally {
+        if (active) {
+          setBackendStateLoading(false)
+        }
+      }
+    }
+
+    loadBackendInnings()
+
+    return () => {
+      active = false
+    }
+  }, [activeInningsId, selectedMatchId])
+
+  // --------------------------------------------------
+  // SOCKET.IO LIVE UPDATES
+  // --------------------------------------------------
+
+  useEffect(() => {
+    if (!activeInningsId) return undefined
+
+    const socket = connectScoreSocket((update) => {
+      if (
+        String(update?.inningsId) === String(activeInningsId)
+      ) {
+        refreshScoringData(activeInningsId).catch((error) => {
+          setNotice(
+            error.message || 'Unable to refresh the live score.'
+          )
+        })
+      }
+    })
+
+    return () => {
+      socket.disconnect()
+    }
+  }, [activeInningsId, selectedMatchId])
+
+  // --------------------------------------------------
+  // TOURNAMENT AND MATCH DETAILS
+  // --------------------------------------------------
+
+  const selectedTournament = tournaments.find(
+    (tournament) =>
+      String(tournament.id) === String(selectedTournamentId)
+  )
+
+  const competition =
+    selectedTournament?.name ||
+    selectedTournament?.season_name ||
+    ''
+
+  const matchOvers = Number(
+  scorecard?.match?.match_overs_per_innings ??
+  selectedOversPerInnings ??
+  4
+)
+
+const hasExistingInnings = (scorecard?.innings || []).length > 0
+
+  const selectedFixture = fixtures.find(
+    (fixture) =>
+      String(fixture.id) === String(selectedMatchId)
+  )
+
+  const team1 = selectedFixture?.teams?.[0] || null
+  const team2 = selectedFixture?.teams?.[1] || null
+
+  const team1Name =
+    team1?.short_name || team1?.name || ''
+
+  const team2Name =
+    team2?.short_name || team2?.name || ''
+
+  const battingFirst =
+    tossDecision === 'bat'
+      ? tossWinner
+      : tossWinner === team1Name
+        ? team2Name
+        : team1Name
+
+  const bowlingFirst =
+    battingFirst === team1Name
+      ? team2Name
+      : team1Name
+
+  const battingFirstTeamId =
+    battingFirst === team1Name ? team1?.id : team2?.id
+
+  const bowlingFirstTeamId =
+    battingFirst === team1Name ? team2?.id : team1?.id
+
+  const battingSquad = (scorecard?.squads || []).filter(
+    (player) =>
+      String(player.team_id) === String(battingFirstTeamId)
+  )
+
+  const bowlingSquad = (scorecard?.squads || []).filter(
+    (player) =>
+      String(player.team_id) === String(bowlingFirstTeamId)
+  )
+
+  // --------------------------------------------------
+  // BACKEND SCORECARD DATA
+  // --------------------------------------------------
+
+  const firstInnings =
+    (scorecard?.innings || []).find(
+      (item) => Number(item.inningsNumber) === 1
+    ) || null
+
+  const secondInnings =
+    (scorecard?.innings || []).find(
+      (item) => Number(item.inningsNumber) === 2
+    ) || null
+
+  const backendScorecardInnings =
+    (scorecard?.innings || []).find(
+      (item) =>
+        String(item.inningsId) === String(activeInningsId)
+    ) || null
+
+  const battingTeamId =
+    backendInningsState?.batting_team_id
+
+  const bowlingTeamId =
+    backendInningsState?.bowling_team_id
+
+  const battingTeamSquad = (scorecard?.squads || []).filter(
+    (player) =>
+      String(player.team_id) === String(battingTeamId)
+  )
+
+  const bowlingOptions = (scorecard?.squads || []).filter(
+    (player) =>
+      String(player.team_id) === String(bowlingTeamId)
+  )
+
+  const innings =
+    backendInningsState && backendScorecardInnings
+      ? {
+          battingTeam:
+            backendScorecardInnings.battingTeamName,
+          bowlingTeam:
+            backendScorecardInnings.bowlingTeamName,
+
+          battingTeamId:
+            backendScorecardInnings.battingTeamId,
+
+          bowlingTeamId:
+            backendScorecardInnings.bowlingTeamId,
+
+          total: Number(
+            backendInningsState.total_runs || 0
+          ),
+
+          wickets: Number(
+            backendInningsState.wickets || 0
+          ),
+
+          legalBalls: Number(
+            backendInningsState.legal_balls || 0
+          ),
+
+          oversLimit: Number(
+  backendInningsState.overs_limit ||
+  matchOvers ||
+  4
+),
+
+          strikerId: backendInningsState.striker_id,
+          nonStrikerId: backendInningsState.non_striker_id,
+          currentBowlerId:
+            backendInningsState.current_bowler_id,
+
+          isCompleted: Boolean(
+            backendInningsState.is_completed
+          ),
+
+          batsmen: (
+            backendScorecardInnings.batting || []
+          ).map((player) => ({
+            id: player.player_id,
+            name: getPlayerName(player),
+            runs: Number(player.runs_scored || 0),
+            balls: Number(player.balls_faced || 0),
+            out: Boolean(player.dismissal_type),
+            dismissalType: player.dismissal_type,
+          })),
+
+          bowler: (() => {
+            const player = (
+              backendScorecardInnings.bowling || []
+            ).find(
+              (item) =>
+                String(item.player_id) ===
+                String(backendInningsState.current_bowler_id)
+            )
+
+            return {
+              id: backendInningsState.current_bowler_id,
+              name: getPlayerName(player),
+              runs: Number(player?.runs_conceded || 0),
+              wickets: Number(player?.wickets_taken || 0),
+              balls: Number(
+                player?.bowling_legal_balls || 0
+              ),
+            }
+          })(),
+
+          deliveries: [],
+        }
+      : null
+
+  const striker = innings?.batsmen.find(
+    (player) =>
+      String(player.id) === String(innings.strikerId)
+  )
+
+  const nonStriker = innings?.batsmen.find(
+    (player) =>
+      String(player.id) === String(innings.nonStrikerId)
+  )
+
+  const inningsComplete = Boolean(
+    backendInningsState?.is_completed
+  )
+
+  const target = firstInnings
+    ? Number(firstInnings.score?.runs || 0) + 1
+    : null
+
+  const chasing =
+    Number(backendInningsState?.innings_number) === 2
+
+  const wicketsRemaining = innings
+    ? Math.max(
+        0,
+        battingTeamSquad.length - 1 - innings.wickets
+      )
+    : 0
+
+  const currentOverIndex = innings
+    ? Math.floor(innings.legalBalls / 6)
+    : 0
+
+  const secondBattingSquad = firstInnings
+    ? (scorecard?.squads || []).filter(
+        (player) =>
+          String(player.team_id) ===
+          String(firstInnings.bowlingTeamId)
+      )
+    : []
+
+  const secondBowlingSquad = firstInnings
+    ? (scorecard?.squads || []).filter(
+        (player) =>
+          String(player.team_id) ===
+          String(firstInnings.battingTeamId)
+      )
+    : []
+
+  // --------------------------------------------------
+  // START FIRST INNINGS
+  // --------------------------------------------------
+
+  async function startFirstInnings() {
+    if (!selectedFixture || !team1 || !team2) {
+      setNotice('Please select a valid tournament fixture.')
       return
     }
 
-    if (chasing && innings.total + batterRuns + extraRuns >= target) {
-      // The delivery is still recorded below; match completion is evaluated afterwards.
+    if (!scorecard || scorecardLoading) {
+      setNotice('Please wait for the match squads to load.')
+      return
     }
 
-    saveHistory()
-
-    const next = clone(innings)
-    const currentStriker = next.batsmen[next.strikerIndex]
-    const ballLabel = `${Math.floor(innings.legalBalls / 6)}.${(innings.legalBalls % 6) + 1}`
-
-    next.total += batterRuns + extraRuns
-    currentStriker.runs += batterRuns
-    next.bowler.runs += bowlerRuns
-
-    if (legal || label === 'No ball') currentStriker.balls += 1
-
-    if (legal) {
-      next.legalBalls += 1
-      next.bowler.balls += 1
-    }
-
-    if (wicket) {
-      currentStriker.out = true
-      next.wickets += 1
-      next.bowler.wickets += 1
-
-      const nextAvailable = next.batsmen.findIndex(
-        (batter, index) =>
-          !batter.out &&
-          index !== next.strikerIndex &&
-          index !== next.nonStrikerIndex,
-      )
-
-      if (nextAvailable !== -1) {
-        next.strikerIndex = nextAvailable
-        next.nextBatterIndex = nextAvailable + 1
-      }
-    } else if (rotateOnOdd && (batterRuns + extraRuns) % 2 === 1) {
-      const previousStriker = next.strikerIndex
-      next.strikerIndex = next.nonStrikerIndex
-      next.nonStrikerIndex = previousStriker
-    }
-
-    if (legal && next.legalBalls > 0 && next.legalBalls % 6 === 0) {
-      const previousStriker = next.strikerIndex
-      next.strikerIndex = next.nonStrikerIndex
-      next.nonStrikerIndex = previousStriker
-    }
-
-    next.deliveries = [
-      {
-        id: deliveryId,
-        over: ballLabel,
-        overIndex: Math.floor(innings.legalBalls / 6),
-        label,
-        runs: batterRuns + extraRuns,
-        wicket,
-      },
-      ...next.deliveries,
-    ].slice(0, 100)
-
-    applyInningsUpdate(next)
-    setNotice(`${label} recorded`)
-  }
-
-  function recordRuns(runs) {
-    saveDelivery({
-  id: crypto.randomUUID(),
-  label: runs === 0 ? 'Dot ball' : `${runs} run${runs === 1 ? '' : 's'}`,
-  batterRuns: runs,
-})
-  }
-
-  function recordExtra(type) {
-  const extras = {
-    Wide: { extraRuns: 1, legal: false, bowlerRuns: 1, rotateOnOdd: false },
-    'No ball': { extraRuns: 1, legal: false, bowlerRuns: 1, rotateOnOdd: false },
-    Bye: { extraRuns: 1, legal: true, bowlerRuns: 0 },
-    'Leg bye': { extraRuns: 1, legal: true, bowlerRuns: 0 },
-  }
-
-  saveDelivery({
-    id: crypto.randomUUID(),
-    label: type,
-    ...extras[type],
-  })
+   if (![2, 3, 4].includes(Number(selectedOversPerInnings))) {
+  setNotice('Select 2, 3, or 4 overs per innings.')
+  return
 }
 
-  function recordWicket() {
-    saveDelivery({
-      id: crypto.randomUUID(),
-      label: 'Wicket',
-      legal: true,
-      wicket: true,
-      bowlerRuns: 0,
-    })
+    if (
+      !openingStrikerId ||
+      !openingNonStrikerId ||
+      !openingBowlerId
+    ) {
+      setNotice(
+        'Please select both opening batters and the opening bowler.'
+      )
+      return
+    }
+
+    if (openingStrikerId === openingNonStrikerId) {
+      setNotice('The opening batters must be different players.')
+      return
+    }
+
+    try {
+      setScoringBusy(true)
+      setNotice('Starting the first innings...')
+
+      const response = await startScoringInnings({
+  matchId: selectedMatchId,
+  inningsNumber: 1,
+  oversPerInnings: Number(selectedOversPerInnings),
+  battingTeamId: battingFirstTeamId,
+  bowlingTeamId: bowlingFirstTeamId,
+  strikerId: openingStrikerId,
+  nonStrikerId: openingNonStrikerId,
+  bowlerId: openingBowlerId,
+})
+
+      const startedInnings = response.data?.innings
+
+      if (!startedInnings?.id) {
+        throw new Error(
+          'The backend did not return the new innings ID.'
+        )
+      }
+
+      setMatch({
+        status: 'live',
+        currentInnings: 1,
+        innings: [],
+        result: null,
+      })
+
+      setActiveInningsId(startedInnings.id)
+      setNotice('First innings started successfully.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to start the first innings.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
   }
 
-  function changeBowler(name) {
-    if (!innings || name === innings.bowler.name) return
+  // --------------------------------------------------
+  // START SECOND INNINGS
+  // --------------------------------------------------
 
-    saveHistory()
-    const previousBowler = innings.bowler.name
-    const next = clone(innings)
-
-    next.bowler = { name, runs: 0, wickets: 0, balls: 0 }
-    next.deliveries = [
-      {
-        id: `${Date.now()}-${Math.random()}`,
-        eventType: 'bowler-change',
-        over: getOvers(next.legalBalls),
-        overIndex: Math.floor(next.legalBalls / 6),
-        label: `${previousBowler} → ${name}`,
-        runs: 0,
-        wicket: false,
-      },
-      ...next.deliveries,
-    ].slice(0, 100)
-
-    applyInningsUpdate(next)
-    setBowlerName(name)
-    setNotice(`Bowler changed to ${name}`)
-  }
-
-  function swapBatters() {
-    if (!innings) return
-    saveHistory()
-
-    const next = clone(innings)
-    const previousStriker = next.strikerIndex
-    next.strikerIndex = next.nonStrikerIndex
-    next.nonStrikerIndex = previousStriker
-
-    applyInningsUpdate(next)
-    setNotice('Batters swapped.')
-  }
-
-  function changeBatter() {
-    const newIndex = Number(selectedBatterIndex)
-
-    if (!innings || selectedBatterIndex === '' || !innings.batsmen[newIndex]) {
-      setNotice('Please select an available batter.')
+  async function startSecondInnings() {
+    if (
+      !firstInnings ||
+      !inningsComplete ||
+      match.currentInnings !== 1
+    ) {
       return
     }
 
     if (
-      innings.batsmen[newIndex].out ||
-      newIndex === innings.strikerIndex ||
-      newIndex === innings.nonStrikerIndex
+      !secondStrikerId ||
+      !secondNonStrikerId ||
+      !secondBowlerId
     ) {
-      setNotice('Please select an available batter.')
+      setNotice(
+        'Select both opening batters and the opening bowler for the second innings.'
+      )
       return
     }
 
-    saveHistory()
-    const next = clone(innings)
+    if (secondStrikerId === secondNonStrikerId) {
+      setNotice(
+        'The second-innings opening batters must be different.'
+      )
+      return
+    }
 
-    if (changeEnd === 'striker') next.strikerIndex = newIndex
-    else next.nonStrikerIndex = newIndex
+    try {
+      setScoringBusy(true)
+      setNotice('Starting the second innings...')
 
-    applyInningsUpdate(next)
-    setNotice(`${next.batsmen[newIndex].name} moved to the ${changeEnd} end.`)
-    setSelectedBatterIndex('')
-    setShowChangeBatter(false)
+      const response = await startScoringInnings({
+        matchId: selectedMatchId,
+        inningsNumber: 2,
+        battingTeamId: firstInnings.bowlingTeamId,
+        bowlingTeamId: firstInnings.battingTeamId,
+        strikerId: secondStrikerId,
+        nonStrikerId: secondNonStrikerId,
+        bowlerId: secondBowlerId,
+      })
+
+      const startedInnings = response.data?.innings
+
+      if (!startedInnings?.id) {
+        throw new Error(
+          'The backend did not return the second innings ID.'
+        )
+      }
+
+      setMatch((previous) => ({
+        ...previous,
+        status: 'live',
+        currentInnings: 2,
+        result: null,
+      }))
+
+      setActiveInningsId(startedInnings.id)
+      setNotice('Second innings started successfully.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to start the second innings.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
   }
 
-  function undoLastAction() {
-    if (!history.length) return
+  // --------------------------------------------------
+  // RECORD DELIVERY
+  // --------------------------------------------------
 
-    const previous = history[history.length - 1]
-    setMatch(previous)
-    setHistory((items) => items.slice(0, -1))
+  async function recordBackendDelivery(payload) {
+    if (
+      !activeInningsId ||
+      !backendInningsState ||
+      inningsComplete
+    ) {
+      setNotice('No active innings is available for scoring.')
+      return
+    }
 
-    const previousInnings = previous.innings[previous.currentInnings - 1]
-    setBowlerName(previousInnings?.bowler.name || '')
-    setNotice('Last action undone.')
+    if (scoringBusy) return
+
+    try {
+      setScoringBusy(true)
+      setNotice('Saving delivery...')
+
+      await addScoringDelivery(activeInningsId, {
+        strikerId: backendInningsState.striker_id,
+        nonStrikerId: backendInningsState.non_striker_id,
+        bowlerId: backendInningsState.current_bowler_id,
+
+        batterRuns: 0,
+        byes: 0,
+        legByes: 0,
+        wides: 0,
+        noBalls: 0,
+        penaltyRuns: 0,
+
+        runsCompleted: 0,
+        battersCrossed: false,
+
+        dismissalType: null,
+        dismissedPlayerId: null,
+        fielderId: null,
+        incomingBatterId: null,
+
+        ...payload,
+      })
+
+      await refreshScoringData()
+
+      setNotice('Delivery saved successfully.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to save the delivery.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
   }
+
+  function recordRuns(runs) {
+    return recordBackendDelivery({
+      batterRuns: runs,
+      runsCompleted:
+        runs === 4 || runs === 6 ? 0 : runs,
+    })
+  }
+
+  function recordExtra(type, runs = 1) {
+    if (type === 'Wide') {
+      return recordBackendDelivery({
+        wides: runs,
+        runsCompleted: 0,
+      })
+    }
+
+    if (type === 'No ball') {
+      return recordBackendDelivery({
+        noBalls: runs,
+        runsCompleted: 0,
+      })
+    }
+
+    if (type === 'Bye') {
+      return recordBackendDelivery({
+        byes: runs,
+        runsCompleted: Number(runsCompleted),
+      })
+    }
+
+    if (type === 'Leg bye') {
+      return recordBackendDelivery({
+        legByes: runs,
+        runsCompleted: Number(runsCompleted),
+      })
+    }
+  }
+
+  // --------------------------------------------------
+  // RECORD WICKET
+  // --------------------------------------------------
+
+  async function recordWicket() {
+    if (!dismissedPlayerId) {
+      setNotice('Select the dismissed batter.')
+      return
+    }
+
+    if (
+      wicketsRemaining > 1 &&
+      !incomingBatterId
+    ) {
+      setNotice('Select the incoming batter.')
+      return
+    }
+
+    await recordBackendDelivery({
+      dismissalType,
+      dismissedPlayerId,
+      incomingBatterId: incomingBatterId || null,
+      fielderId: fielderId || null,
+    })
+
+    setDismissedPlayerId('')
+    setIncomingBatterId('')
+    setFielderId('')
+  }
+
+  // --------------------------------------------------
+  // CHANGE BOWLER
+  // --------------------------------------------------
+
+  async function changeBowler(newBowlerId) {
+    if (!activeInningsId || !newBowlerId || scoringBusy) {
+      return
+    }
+
+    try {
+      setScoringBusy(true)
+
+      await changeScoringBowler(
+        activeInningsId,
+        newBowlerId
+      )
+
+      await refreshScoringData()
+
+      setNotice('Bowler changed successfully.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to change the bowler.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
+  }
+
+  // --------------------------------------------------
+  // SWAP BATTERS
+  // --------------------------------------------------
+
+  async function swapBatters() {
+    if (!activeInningsId || scoringBusy) return
+
+    try {
+      setScoringBusy(true)
+
+      await swapScoringEnds(activeInningsId)
+      await refreshScoringData()
+
+      setNotice('Batters swapped successfully.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to swap the batters.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
+  }
+
+  // --------------------------------------------------
+  // CHANGE BATTER
+  // --------------------------------------------------
+
+  async function changeBatter() {
+    if (
+      !activeInningsId ||
+      !replacementBatterId ||
+      scoringBusy
+    ) {
+      setNotice('Select an available replacement batter.')
+      return
+    }
+
+    try {
+      setScoringBusy(true)
+
+      await changeScoringBatter(activeInningsId, {
+        slot: changeEnd,
+        incomingBatterId: replacementBatterId,
+        reason: 'manual_change',
+      })
+
+      await refreshScoringData()
+
+      setReplacementBatterId('')
+      setShowChangeBatter(false)
+
+      setNotice('Batter changed successfully.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to change the batter.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
+  }
+
+  // --------------------------------------------------
+  // UNDO
+  // --------------------------------------------------
+
+  async function undoLastAction() {
+    if (!activeInningsId || scoringBusy) return
+
+    try {
+      setScoringBusy(true)
+
+      await undoScoringEvent(activeInningsId)
+      await refreshScoringData()
+
+      setNotice('Last scoring action undone.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to undo the last action.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
+  }
+
+  // --------------------------------------------------
+  // RESET LOCAL VIEW
+  // --------------------------------------------------
 
   function resetMatch() {
+    setActiveInningsId(null)
+    setBackendInningsState(null)
+
     setMatch({
       status: 'setup',
       currentInnings: 0,
       innings: [],
       result: null,
     })
-    setHistory([])
-    setBowlerName('')
+
     setNotice('Match setup reset.')
   }
 
-  const currentOverIndex = innings
-    ? innings.legalBalls > 0 && innings.legalBalls % 6 === 0
-      ? Math.max(0, Math.floor(innings.legalBalls / 6) - 1)
-      : Math.floor(innings.legalBalls / 6)
-    : 0
+  // --------------------------------------------------
+  // AVAILABLE BATTERS
+  // --------------------------------------------------
 
-  const currentOverDeliveries = innings
-    ? innings.deliveries
-        .filter((delivery) => delivery.eventType !== 'bowler-change' && delivery.overIndex === currentOverIndex)
-        .reverse()
-    : []
+  const availableBatters = battingTeamSquad.filter(
+    (player) =>
+      !backendScorecardInnings?.batting?.some(
+        (batter) =>
+          String(batter.player_id) ===
+          String(player.player_id)
+      )
+  )
 
-  const bowlingOptions = innings
-    ? teamPlayers[innings.bowlingTeam]
-    : []
+  // --------------------------------------------------
+  // PAGE
+  // --------------------------------------------------
 
   return (
     <div className="score-entry-page">
@@ -457,111 +1086,221 @@ function ScoreEntry() {
 
       <main className="score-entry-main">
         <div className="score-entry-container">
+
           <div className="score-entry-heading">
             <div>
-              <span className="score-entry-eyebrow">MEMBER WORKSPACE</span>
+              <span className="score-entry-eyebrow">
+                MEMBER WORKSPACE
+              </span>
               <h1>Live Score Entry</h1>
-              <p>Set up the match, manage both innings and record every delivery.</p>
+              <p>
+                Set up the match, manage both innings and record every delivery.
+              </p>
             </div>
+
             <Link to="/dashboard" className="score-back-link">
               ← Back to dashboard
             </Link>
           </div>
 
-          {match.status === 'setup' && (
+          {/* MATCH SETUP */}
+
+                    {isResumeLoading && (
+            <section className="score-panel">
+              <h3>Restoring existing match...</h3>
+              <p>
+                Loading the saved innings, players, score and delivery history.
+              </p>
+            </section>
+          )}
+
+          {resumeError && (
+            <section className="score-panel">
+              <p className="score-error">{resumeError}</p>
+            </section>
+          )}
+
+          {match.status === 'setup' && !isResumeLoading && (
             <section className="score-panel score-setup-panel">
+
               <div className="score-panel-heading">
                 <div>
-                  <span className="score-panel-eyebrow">MATCH CONFIGURATION</span>
+                  <span className="score-panel-eyebrow">
+                    MATCH CONFIGURATION
+                  </span>
                   <h3>Set up your match</h3>
                 </div>
-                <span className="score-setup-step">STEP 1 OF 3</span>
+                <span className="score-setup-step">
+                  STEP 1 OF 3
+                </span>
               </div>
 
               <div className="score-setup-grid">
+
                 <label>
                   Competition
-                  <select value={competition} onChange={(event) => setCompetition(event.target.value)}>
-                    {competitions.map((item) => <option key={item}>{item}</option>)}
+                  <select
+                    value={selectedTournamentId}
+                    onChange={(event) => {
+  setSelectedTournamentId(event.target.value)
+  setSelectedMatchId('')
+  setOpeningStrikerId('')
+                      setOpeningNonStrikerId('')
+                      setOpeningBowlerId('')
+                      setTossWinner('')
+                    }}
+                    disabled={tournamentsLoading}
+                  >
+                    <option value="">
+                      {tournamentsLoading
+                        ? 'Loading tournaments...'
+                        : 'Select tournament'}
+                    </option>
+
+                    {tournaments.map((tournament) => (
+                      <option
+                        key={tournament.id}
+                        value={tournament.id}
+                      >
+                        {tournament.name || tournament.season_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Match fixture
+                  <select
+                    value={selectedMatchId}
+                    onChange={(event) => {
+                      setSelectedMatchId(event.target.value)
+                      setOpeningStrikerId('')
+                      setOpeningNonStrikerId('')
+                      setOpeningBowlerId('')
+                      setTossWinner('')
+                    }}
+                    disabled={!selectedTournamentId || fixturesLoading}
+                  >
+                    <option value="">
+                      {!selectedTournamentId
+                        ? 'Select a tournament first'
+                        : fixturesLoading
+                          ? 'Loading fixtures...'
+                          : 'Select a match'}
+                    </option>
+
+                    {fixtures.map((fixture) => (
+                      <option
+                        key={fixture.id}
+                        value={fixture.id}
+                      >
+                        Match {fixture.match_number}:{' '}
+                        {fixture.teams
+                          ?.map((team) => team.short_name || team.name)
+                          .join(' vs ')}{' '}
+                        ({fixture.status})
+                      </option>
+                    ))}
                   </select>
                 </label>
 
                 <label>
                   Team 1
-                  <select value={homeTeam} onChange={(event) => {
-                    setHomeTeam(event.target.value)
-                    setAwayTeam(event.target.value === teams[0] ? teams[1] : teams[0])
-                    setTossWinner('')
-                  }}>
-                    {teams.map((team) => <option key={team}>{team}</option>)}
-                  </select>
+                  <input
+                    type="text"
+                    value={team1Name}
+                    readOnly
+                    placeholder="Select a match fixture first"
+                  />
                 </label>
 
                 <label>
                   Team 2
-                  <select value={awayTeam} onChange={(event) => {
-                    setAwayTeam(event.target.value)
-                    setHomeTeam(event.target.value === teams[0] ? teams[1] : teams[0])
-                    setTossWinner('')
-                  }}>
-                    {teams.map((team) => <option key={team}>{team}</option>)}
-                  </select>
+                  <input
+                    type="text"
+                    value={team2Name}
+                    readOnly
+                    placeholder="Select a match fixture first"
+                  />
                 </label>
 
                 <label>
-                  Overs per innings
-                  <select value={oversLimit} onChange={(event) => {
-                    setOversLimit(event.target.value)
-                    setCustomOvers('')
-                  }}>
-                    {oversOptions.map((over) => <option key={over} value={over}>{over} overs</option>)}
-                    <option value="custom">Custom</option>
-                  </select>
-                </label>
+  Overs per innings
+  <select
+    value={selectedOversPerInnings}
+    onChange={(event) =>
+      setSelectedOversPerInnings(event.target.value)
+    }
+    disabled={
+      !selectedMatchId ||
+      scorecardLoading ||
+      hasExistingInnings
+    }
+  >
+    <option value="2">2 overs</option>
+    <option value="3">3 overs</option>
+    <option value="4">4 overs</option>
+  </select>
+  {hasExistingInnings && (
+    <small>
+      Locked because an innings has already been created.
+    </small>
+  )}
+</label>
 
-                {oversLimit === 'custom' && (
-                  <label>
-                    Enter overs
-                    <input
-                      type="number"
-                      min="1"
-                      max="50"
-                      value={customOvers}
-                      onChange={(event) => setCustomOvers(event.target.value)}
-                      placeholder="For example, 12"
-                    />
-                  </label>
-                )}
               </div>
 
+              {/* TOSS */}
+
               <div className="score-toss-section">
-                <span className="score-panel-eyebrow">TOSS DETAILS</span>
+                <span className="score-panel-eyebrow">
+                  TOSS DETAILS
+                </span>
+
                 <h4>Which team won the toss?</h4>
+
                 <div className="score-choice-row">
-                  {[homeTeam, awayTeam].map((team) => (
-                    <button
-                      type="button"
-                      key={team}
-                      className={tossWinner === team ? 'score-choice active' : 'score-choice'}
-                      onClick={() => setTossWinner(team)}
-                    >
-                      {team}
-                    </button>
-                  ))}
+                  {[team1Name, team2Name]
+                    .filter(Boolean)
+                    .map((team) => (
+                      <button
+                        type="button"
+                        key={team}
+                        disabled={!team1 || !team2}
+                        className={
+                          tossWinner === team
+                            ? 'score-choice active'
+                            : 'score-choice'
+                        }
+                        onClick={() => setTossWinner(team)}
+                      >
+                        {team}
+                      </button>
+                    ))}
                 </div>
 
                 <h4>What did the toss-winning team choose?</h4>
+
                 <div className="score-choice-row">
                   <button
                     type="button"
-                    className={tossDecision === 'bat' ? 'score-choice active' : 'score-choice'}
+                    className={
+                      tossDecision === 'bat'
+                        ? 'score-choice active'
+                        : 'score-choice'
+                    }
                     onClick={() => setTossDecision('bat')}
                   >
                     🏏 Bat first
                   </button>
+
                   <button
                     type="button"
-                    className={tossDecision === 'bowl' ? 'score-choice active' : 'score-choice'}
+                    className={
+                      tossDecision === 'bowl'
+                        ? 'score-choice active'
+                        : 'score-choice'
+                    }
                     onClick={() => setTossDecision('bowl')}
                   >
                     🥎 Bowl first
@@ -571,307 +1310,1046 @@ function ScoreEntry() {
                 {tossWinner && (
                   <div className="score-toss-preview">
                     <strong>{tossWinner}</strong> won the toss and chose to {tossDecision}.
-                    <span>{battingFirst} will bat first · {bowlingFirst} will bowl first.</span>
+                    <span>
+                      {battingFirst} will bat first · {bowlingFirst} will bowl first.
+                    </span>
                   </div>
                 )}
               </div>
 
+              {/* OPENING PLAYERS */}
+
+              <div className="score-setup-grid">
+
+                <label>
+                  Opening striker
+                  <select
+                    value={openingStrikerId}
+                    onChange={(event) =>
+                      setOpeningStrikerId(event.target.value)
+                    }
+                    disabled={scorecardLoading || !scorecard}
+                  >
+                    <option value="">Select striker</option>
+
+                    {battingSquad.map((player) => (
+                      <option
+                        key={player.player_id}
+                        value={player.player_id}
+                      >
+                        {getPlayerName(player)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Opening non-striker
+                  <select
+                    value={openingNonStrikerId}
+                    onChange={(event) =>
+                      setOpeningNonStrikerId(event.target.value)
+                    }
+                    disabled={scorecardLoading || !scorecard}
+                  >
+                    <option value="">Select non-striker</option>
+
+                    {battingSquad
+                      .filter(
+                        (player) =>
+                          String(player.player_id) !==
+                          String(openingStrikerId)
+                      )
+                      .map((player) => (
+                        <option
+                          key={player.player_id}
+                          value={player.player_id}
+                        >
+                          {getPlayerName(player)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+
+                <label>
+                  Opening bowler
+                  <select
+                    value={openingBowlerId}
+                    onChange={(event) =>
+                      setOpeningBowlerId(event.target.value)
+                    }
+                    disabled={scorecardLoading || !scorecard}
+                  >
+                    <option value="">Select bowler</option>
+
+                    {bowlingSquad.map((player) => (
+                      <option
+                        key={player.player_id}
+                        value={player.player_id}
+                      >
+                        {getPlayerName(player)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+              </div>
+
+              {scorecardLoading && (
+                <p>Loading registered match players...</p>
+              )}
+
+              {scorecardError && (
+                <p className="score-error">{scorecardError}</p>
+              )}
+
               <div className="score-setup-footer">
                 <p>{notice}</p>
-                <button type="button" className="score-primary-button" onClick={startFirstInnings}>
-                  Start 1st innings →
+
+                <button
+                  type="button"
+                  className="score-primary-button"
+                  onClick={startFirstInnings}
+                  disabled={scoringBusy || scorecardLoading}
+                >
+                  {scoringBusy
+                    ? 'Starting...'
+                    : 'Start 1st innings →'}
                 </button>
               </div>
+
             </section>
           )}
 
+          {/* LIVE MATCH */}
+
           {match.status !== 'setup' && innings && (
             <>
+
+              {/* MATCH BANNER */}
+
               <section className="score-match-banner">
+
                 <div className="score-match-info">
-                  <span className={match.status === 'completed' ? 'score-match-state completed' : 'score-match-state'}>
-                    <span /> {match.status === 'completed' ? 'MATCH COMPLETED' : 'LIVE SCORING'}
+                  <span className="score-match-state">
+                    <span /> LIVE SCORING
                   </span>
-                  <h2>{homeTeam} <span>vs</span> {awayTeam}</h2>
-                  <p>{competition} · {oversLimit === 'custom' ? customOvers : oversLimit} overs · Demo match</p>
-                  <p className="score-toss-summary">
-                    Toss: {tossWinner} elected to {tossDecision}
+
+                  <h2>
+                    {team1Name} <span>vs</span> {team2Name}
+                  </h2>
+
+                  <p>
+                    {competition} · {innings.oversLimit} overs · Selected fixture
                   </p>
+
+                                    {tossWinner && (
+                    <p className="score-toss-summary">
+                      Toss: {tossWinner} elected to {tossDecision}
+                    </p>
+                  )}
                 </div>
+
                 <div className="score-innings-label">
                   <span>NOW DISPLAYING</span>
-                  <strong>{match.currentInnings === 1 ? '1st Innings' : '2nd Innings'}</strong>
+                  <strong>
+                    {match.currentInnings === 1
+                      ? '1st Innings'
+                      : '2nd Innings'}
+                  </strong>
                   <small>{innings.battingTeam} batting</small>
                 </div>
+
               </section>
 
+              {/* INNINGS TABS */}
+
               <div className="score-innings-tabs">
-                {[1, 2].map((number) => {
-                  const item = match.innings[number - 1]
-                  return (
-                    <div className={item ? 'score-innings-tab available' : 'score-innings-tab'} key={number}>
-                      <span>{number === 1 ? '1ST INNINGS' : '2ND INNINGS'}</span>
-                      <strong>{item ? `${item.battingTeam} · ${item.total}/${item.wickets}` : 'Not started'}</strong>
-                      {item && <small>{getOvers(item.legalBalls)} / {item.oversLimit} overs</small>}
+
+                {[firstInnings, secondInnings].map(
+                  (item, index) => (
+                    <div
+                      className={
+                        item
+                          ? 'score-innings-tab available'
+                          : 'score-innings-tab'
+                      }
+                      key={index}
+                    >
+                      <span>
+                        {index === 0
+                          ? '1ST INNINGS'
+                          : '2ND INNINGS'}
+                      </span>
+
+                      <strong>
+                        {item
+                          ? `${item.battingTeamName} · ${item.score.runs}/${item.score.wickets}`
+                          : 'Not started'}
+                      </strong>
+
+                      {item && (
+                        <small>
+                          {getOvers(item.score.legalBalls)} /{' '}
+                          {item.score.oversLimit} overs
+                        </small>
+                      )}
                     </div>
                   )
-                })}
+                )}
+
               </div>
 
-              {match.status === 'completed' && match.result && (
-                <section className="score-result-card">
-                  <span className="score-panel-eyebrow">MATCH RESULT</span>
-                  <h2>{match.result.text}</h2>
-                  <p>
-                    {match.result.type === 'tie'
-                      ? 'Both teams finished on the same score.'
-                      : `${match.result.winner} are the winners.`}
-                  </p>
-                  <div className="score-result-scores">
-                    {match.innings.map((item, index) => (
-                      <div key={item.battingTeam}>
-                        <span>{index === 0 ? '1ST INNINGS' : '2ND INNINGS'}</span>
-                        <strong>{item.battingTeam}</strong>
-                        <b>{item.total}/{item.wickets}</b>
-                        <small>{getOvers(item.legalBalls)} overs</small>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
+              {/* MAIN SCORE */}
 
               <section className="score-summary-card">
+
                 <div className="score-summary-top">
+
                   <div>
-                    <span className="score-team-label">{innings.battingTeam.toUpperCase()}</span>
+                    <span className="score-team-label">
+                      {innings.battingTeam.toUpperCase()}
+                    </span>
+
                     <div className="score-main-number">
-                      {innings.total}<span>/{innings.wickets}</span>
+                      {innings.total}
+                      <span>/{innings.wickets}</span>
                     </div>
+
                     <p className="score-overs">
-                      Overs: {getOvers(innings.legalBalls)} / {innings.oversLimit}
-                      <span>·</span> Run rate: {getRunRate(innings.total, innings.legalBalls)}
+                      Overs: {getOvers(innings.legalBalls)} /{' '}
+                      {innings.oversLimit}
+                      <span>·</span>
+                      Run rate: {getRunRate(
+                        innings.total,
+                        innings.legalBalls
+                      )}
                     </p>
                   </div>
-                  <div className={match.status === 'completed' ? 'score-summary-status finished' : 'score-summary-status'}>
+
+                  <div
+                    className={
+                      inningsComplete
+                        ? 'score-summary-status finished'
+                        : 'score-summary-status'
+                    }
+                  >
                     <span className="score-status-dot" />
-                    {match.status === 'completed' ? 'MATCH FINISHED' : inningsComplete ? 'INNINGS COMPLETE' : 'SCORING IN PROGRESS'}
+                    {inningsComplete
+                      ? 'INNINGS COMPLETE'
+                      : 'SCORING IN PROGRESS'}
                   </div>
+
                 </div>
 
                 <div className="score-summary-bottom">
-                  <div><span>{chasing ? 'Target' : 'Target to chase'}</span><strong>{chasing ? target : '—'}</strong></div>
-                  <div><span>Wickets remaining</span><strong>{wicketsRemaining}</strong></div>
-                  <div><span>Legal deliveries</span><strong>{innings.legalBalls}</strong></div>
-                  {chasing && match.status !== 'completed' && (
-                    <div><span>Runs required</span><strong>{Math.max(0, target - innings.total)}</strong></div>
+
+                  <div>
+                    <span>
+                      {chasing ? 'Target' : 'Target to chase'}
+                    </span>
+                    <strong>{chasing ? target : '—'}</strong>
+                  </div>
+
+                  <div>
+                    <span>Wickets remaining</span>
+                    <strong>{wicketsRemaining}</strong>
+                  </div>
+
+                  <div>
+                    <span>Legal deliveries</span>
+                    <strong>{innings.legalBalls}</strong>
+                  </div>
+
+                  {chasing && (
+                    <div>
+                      <span>Runs required</span>
+                      <strong>
+                        {Math.max(0, target - innings.total)}
+                      </strong>
+                    </div>
                   )}
+
                 </div>
+
               </section>
 
+              {/* SCORING GRID */}
+
               <div className="score-entry-grid">
+
                 <div className="score-entry-left">
+
+                  {/* BATTERS */}
+
                   <section className="score-panel">
+
                     <div className="score-panel-heading">
+
                       <div>
-                        <span className="score-panel-eyebrow">CURRENT BATTERS</span>
+                        <span className="score-panel-eyebrow">
+                          CURRENT BATTERS
+                        </span>
                         <h3>Batting at the crease</h3>
                       </div>
-                      {match.status === 'live' && !inningsComplete && (
+
+                      {!inningsComplete && (
                         <div className="score-batter-actions">
-                          <button type="button" className="score-text-button" onClick={swapBatters}>⇄ Swap ends</button>
-                          <button type="button" className="score-text-button" onClick={() => setShowChangeBatter((value) => !value)}>+ Change batter</button>
+
+                          <button
+                            type="button"
+                            className="score-text-button"
+                            onClick={swapBatters}
+                            disabled={scoringBusy}
+                          >
+                            ⇄ Swap ends
+                          </button>
+
+                          <button
+                            type="button"
+                            className="score-text-button"
+                            onClick={() =>
+                              setShowChangeBatter((value) => !value)
+                            }
+                            disabled={scoringBusy}
+                          >
+                            + Change batter
+                          </button>
+
                         </div>
                       )}
+
                     </div>
 
                     <div className="score-batter-table">
+
                       <div className="score-table-row score-table-header">
-                        <span>Batter</span><span>R</span><span>B</span><span>SR</span>
+                        <span>Batter</span>
+                        <span>R</span>
+                        <span>B</span>
+                        <span>SR</span>
                       </div>
-                      {[striker, nonStriker].filter(Boolean).map((batter, index) => (
-                        <div className="score-table-row" key={batter.name}>
-                          <span className="score-batter-name">
-                            <span className={index === 0 ? 'strike-marker active' : 'strike-marker'} />
-                            <strong>{batter.name}</strong>
-                            {index === 0 && <small>STRIKER</small>}
-                          </span>
-                          <strong>{batter.runs}</strong>
-                          <span>{batter.balls}</span>
-                          <span>{getStrikeRate(batter.runs, batter.balls)}</span>
-                        </div>
-                      ))}
+
+                      {[striker, nonStriker]
+                        .filter(Boolean)
+                        .map((batter, index) => (
+                          <div
+                            className="score-table-row"
+                            key={batter.id}
+                          >
+                            <span className="score-batter-name">
+                              <span
+                                className={
+                                  String(batter.id) ===
+                                  String(innings.strikerId)
+                                    ? 'strike-marker active'
+                                    : 'strike-marker'
+                                }
+                              />
+
+                              <strong>{batter.name}</strong>
+
+                              {String(batter.id) ===
+                                String(innings.strikerId) && (
+                                <small>STRIKER</small>
+                              )}
+                            </span>
+
+                            <strong>{batter.runs}</strong>
+                            <span>{batter.balls}</span>
+                            <span>
+                              {getStrikeRate(
+                                batter.runs,
+                                batter.balls
+                              )}
+                            </span>
+                          </div>
+                        ))}
+
                     </div>
 
                     {showChangeBatter && (
                       <div className="score-change-batter">
+
                         <strong>Change batter</strong>
+
                         <div className="score-change-batter-fields">
-                          <select value={changeEnd} onChange={(event) => setChangeEnd(event.target.value)}>
-                            <option value="striker">Replace striker</option>
-                            <option value="non-striker">Replace non-striker</option>
+
+                          <select
+                            value={changeEnd}
+                            onChange={(event) =>
+                              setChangeEnd(event.target.value)
+                            }
+                          >
+                            <option value="striker">
+                              Replace striker
+                            </option>
+                            <option value="non-striker">
+                              Replace non-striker
+                            </option>
                           </select>
-                          <select value={selectedBatterIndex} onChange={(event) => setSelectedBatterIndex(event.target.value)}>
-                            <option value="">Select available batter</option>
-                            {innings.batsmen.map((batter, index) => {
-                              if (batter.out || index === innings.strikerIndex || index === innings.nonStrikerIndex) return null
-                              return <option key={batter.name} value={index}>{batter.name}</option>
-                            })}
+
+                          <select
+                            value={replacementBatterId}
+                            onChange={(event) =>
+                              setReplacementBatterId(event.target.value)
+                            }
+                            disabled={scoringBusy}
+                          >
+                            <option value="">
+                              Select available batter
+                            </option>
+
+                            {availableBatters.map((player) => (
+                              <option
+                                key={player.player_id}
+                                value={player.player_id}
+                              >
+                                {getPlayerName(player)}
+                              </option>
+                            ))}
                           </select>
-                          <button type="button" onClick={changeBatter}>Update</button>
+
+                          <button
+                            type="button"
+                            onClick={changeBatter}
+                            disabled={scoringBusy}
+                          >
+                            Update
+                          </button>
+
                         </div>
                       </div>
                     )}
+
                   </section>
 
+                  {/* BOWLER */}
+
                   <section className="score-panel">
+
                     <div className="score-panel-heading">
                       <div>
-                        <span className="score-panel-eyebrow">CURRENT BOWLER</span>
+                        <span className="score-panel-eyebrow">
+                          CURRENT BOWLER
+                        </span>
                         <h3>Bowling figures</h3>
                       </div>
-                      {match.status === 'live' && !inningsComplete && (
-                        <select className="score-bowler-select" value={bowlerName} onChange={(event) => changeBowler(event.target.value)}>
-                          {bowlingOptions.map((name) => <option key={name}>{name}</option>)}
+
+                      {!inningsComplete && (
+                        <select
+                          className="score-bowler-select"
+                          value={
+                            backendInningsState?.current_bowler_id || ''
+                          }
+                          onChange={(event) =>
+                            changeBowler(event.target.value)
+                          }
+                          disabled={scoringBusy}
+                        >
+                          <option value="">Select bowler</option>
+
+                          {bowlingOptions.map((player) => (
+                            <option
+                              key={player.player_id}
+                              value={player.player_id}
+                            >
+                              {getPlayerName(player)}
+                            </option>
+                          ))}
                         </select>
                       )}
                     </div>
+
                     <div className="score-bowler-stats">
-                      <div><strong>{innings.bowler.name}</strong><span>Bowler</span></div>
-                      <div><strong>{innings.bowler.wickets}/{innings.bowler.runs}</strong><span>Wickets / Runs</span></div>
-                      <div><strong>{getOvers(innings.bowler.balls)}</strong><span>Overs</span></div>
-                      <div><strong>{getEconomy(innings.bowler.runs, innings.bowler.balls)}</strong><span>Economy</span></div>
+
+                      <div>
+                        <strong>{innings.bowler.name}</strong>
+                        <span>Bowler</span>
+                      </div>
+
+                      <div>
+                        <strong>
+                          {innings.bowler.wickets}/{innings.bowler.runs}
+                        </strong>
+                        <span>Wickets / Runs</span>
+                      </div>
+
+                      <div>
+                        <strong>
+                          {getOvers(innings.bowler.balls)}
+                        </strong>
+                        <span>Overs</span>
+                      </div>
+
+                      <div>
+                        <strong>
+                          {getEconomy(
+                            innings.bowler.runs,
+                            innings.bowler.balls
+                          )}
+                        </strong>
+                        <span>Economy</span>
+                      </div>
+
                     </div>
+
                   </section>
 
-                  {match.status === 'live' && !inningsComplete && (
+                  {/* SCORING CONTROLS */}
+
+                  {!inningsComplete && (
                     <section className="score-panel score-controls-panel">
+
                       <div className="score-panel-heading">
                         <div>
-                          <span className="score-panel-eyebrow">SCORING CONTROLS</span>
+                          <span className="score-panel-eyebrow">
+                            SCORING CONTROLS
+                          </span>
                           <h3>Record a delivery</h3>
                         </div>
-                        <span className="score-control-hint">Select the outcome</span>
+                        <span className="score-control-hint">
+                          Select the outcome
+                        </span>
                       </div>
 
                       <div className="score-run-buttons">
+
                         {[0, 1, 2, 3, 4, 6].map((runs) => (
-                          <button type="button" key={runs} className={`score-run-button ${runs === 4 || runs === 6 ? 'boundary' : ''}`} onClick={() => recordRuns(runs)}>
-                            {runs}<small>{runs === 0 ? 'DOT' : runs === 4 ? 'FOUR' : runs === 6 ? 'SIX' : 'RUNS'}</small>
+                          <button
+                            type="button"
+                            key={runs}
+                            className={`score-run-button ${
+                              runs === 4 || runs === 6
+                                ? 'boundary'
+                                : ''
+                            }`}
+                            onClick={() => recordRuns(runs)}
+                            disabled={scoringBusy}
+                          >
+                            {runs}
+                            <small>
+                              {runs === 0
+                                ? 'DOT'
+                                : runs === 4
+                                  ? 'FOUR'
+                                  : runs === 6
+                                    ? 'SIX'
+                                    : 'RUNS'}
+                            </small>
                           </button>
                         ))}
+
                       </div>
 
                       <div className="score-extras-buttons">
-                        {['Wide', 'No ball', 'Bye', 'Leg bye'].map((type) => (
-                          <button type="button" key={type} onClick={() => recordExtra(type)}>+1 {type}</button>
-                        ))}
+
+                        <button
+                          type="button"
+                          onClick={() => recordExtra('Wide')}
+                          disabled={scoringBusy}
+                        >
+                          +1 Wide
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => recordExtra('No ball')}
+                          disabled={scoringBusy}
+                        >
+                          +1 No ball
+                        </button>
+
+                        <label className="score-extra-input">
+                          Bye
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={byeRuns}
+                            onChange={(event) =>
+                              setByeRuns(event.target.value)
+                            }
+                          />
+
+                          <button
+                            type="button"
+                            disabled={
+                              scoringBusy ||
+                              !Number.isInteger(Number(byeRuns)) ||
+                              Number(byeRuns) < 1 ||
+                              !Number.isInteger(Number(runsCompleted)) ||
+                              Number(runsCompleted) < 0 ||
+                              Number(runsCompleted) > Number(byeRuns)
+                            }
+                            onClick={() =>
+                              recordExtra('Bye', Number(byeRuns))
+                            }
+                          >
+                            Record
+                          </button>
+                        </label>
+
+                        <label className="score-extra-input">
+                          Leg bye
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={legByeRuns}
+                            onChange={(event) =>
+                              setLegByeRuns(event.target.value)
+                            }
+                          />
+
+                          <button
+                            type="button"
+                            disabled={
+                              scoringBusy ||
+                              !Number.isInteger(Number(legByeRuns)) ||
+                              Number(legByeRuns) < 1 ||
+                              !Number.isInteger(Number(runsCompleted)) ||
+                              Number(runsCompleted) < 0 ||
+                              Number(runsCompleted) > Number(legByeRuns)
+                            }
+                            onClick={() =>
+                              recordExtra('Leg bye', Number(legByeRuns))
+                            }
+                          >
+                            Record
+                          </button>
+                        </label>
+
                       </div>
 
-                      <button type="button" className="score-wicket-button" onClick={recordWicket}>
+                      <label className="score-extra-input">
+                        Completed runs for byes / leg-byes
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          value={runsCompleted}
+                          onChange={(event) =>
+                            setRunsCompleted(event.target.value)
+                          }
+                        />
+                      </label>
+
+                      {/* WICKET DETAILS */}
+
+                      <div className="score-extras-buttons">
+
+                        <label className="score-extra-input">
+                          Dismissal
+                          <select
+                            value={dismissalType}
+                            onChange={(event) =>
+                              setDismissalType(event.target.value)
+                            }
+                            disabled={scoringBusy}
+                          >
+                            <option value="bowled">Bowled</option>
+                            <option value="caught">Caught</option>
+                            <option value="lbw">LBW</option>
+                            <option value="run_out">Run out</option>
+                            <option value="stumped">Stumped</option>
+                            <option value="hit_wicket">Hit wicket</option>
+                            <option value="obstructing_field">
+                              Obstructing the field
+                            </option>
+                            <option value="hit_ball_twice">
+                              Hit the ball twice
+                            </option>
+                          </select>
+                        </label>
+
+                        <label className="score-extra-input">
+                          Dismissed batter
+                          <select
+                            value={dismissedPlayerId}
+                            onChange={(event) =>
+                              setDismissedPlayerId(event.target.value)
+                            }
+                            disabled={scoringBusy}
+                          >
+                            <option value="">Select batter</option>
+
+                            {[striker, nonStriker]
+                              .filter(Boolean)
+                              .map((player) => (
+                                <option
+                                  key={player.id}
+                                  value={player.id}
+                                >
+                                  {player.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+
+                        <label className="score-extra-input">
+                          Incoming batter
+                          <select
+                            value={incomingBatterId}
+                            onChange={(event) =>
+                              setIncomingBatterId(event.target.value)
+                            }
+                            disabled={scoringBusy}
+                          >
+                            <option value="">
+                              Select incoming batter
+                            </option>
+
+                            {availableBatters.map((player) => (
+                              <option
+                                key={player.player_id}
+                                value={player.player_id}
+                              >
+                                {getPlayerName(player)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                      </div>
+
+                      {[
+                        'caught',
+                        'run_out',
+                        'stumped',
+                      ].includes(dismissalType) && (
+                        <label className="score-extra-input">
+                          Fielder
+                          <select
+                            value={fielderId}
+                            onChange={(event) =>
+                              setFielderId(event.target.value)
+                            }
+                            disabled={scoringBusy}
+                          >
+                            <option value="">Select fielder</option>
+
+                            {bowlingOptions.map((player) => (
+                              <option
+                                key={player.player_id}
+                                value={player.player_id}
+                              >
+                                {getPlayerName(player)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
+                      <button
+                        type="button"
+                        className="score-wicket-button"
+                        onClick={recordWicket}
+                        disabled={scoringBusy}
+                      >
                         <span>✕</span> WICKET
                       </button>
 
                       <div className="score-control-footer">
                         <p>{notice}</p>
-                        <button type="button" className="score-undo-button" disabled={!history.length} onClick={undoLastAction}>
+
+                        <button
+                          type="button"
+                          className="score-undo-button"
+                          disabled={
+                            scoringBusy ||
+                            !backendInningsState?.last_event_number
+                          }
+                          onClick={undoLastAction}
+                        >
                           ↶ Undo last action
                         </button>
                       </div>
+
                     </section>
                   )}
+
                 </div>
 
+                {/* RIGHT COLUMN */}
+
                 <aside className="score-entry-right">
+
                   <section className="score-panel score-over-panel">
+
                     <div className="score-panel-heading">
                       <div>
-                        <span className="score-panel-eyebrow">MATCH PROGRESS</span>
+                        <span className="score-panel-eyebrow">
+                          MATCH PROGRESS
+                        </span>
                         <h3>Current over</h3>
                       </div>
-                      <strong className="score-over-number">{currentOverIndex + 1}</strong>
+
+                      <strong className="score-over-number">
+                        {currentOverIndex + 1}
+                      </strong>
                     </div>
+
                     <div className="score-current-over">
-                      {currentOverDeliveries.map((delivery) => (
-                        <span key={delivery.id} className={delivery.wicket ? 'over-ball wicket' : delivery.runs >= 4 ? 'over-ball boundary' : 'over-ball'}>
-                          {delivery.wicket ? 'W' : delivery.runs}
-                        </span>
-                      ))}
-                      {!currentOverDeliveries.length && <span className="score-no-balls">No deliveries recorded</span>}
+                      <div className="current-over-deliveries">
+  {deliveryHistory
+    .filter((delivery) => {
+      const currentOver = Math.floor(
+        Number(backendInningsState?.legal_balls || 0) / 6
+      );
+
+      return delivery.overNumber === currentOver;
+    })
+    .map((delivery) => (
+      <span key={delivery.id} className="current-over-ball">
+        {delivery.dismissalType
+          ? "W"
+          : delivery.wides > 0
+            ? "Wd"
+            : delivery.noBalls > 0
+              ? "Nb"
+              : delivery.totalRuns}
+      </span>
+    ))}
+</div>
                     </div>
-                    {innings.legalBalls > 0 && innings.legalBalls % 6 === 0 && (
-                      <p className="score-over-complete">Over complete — strike has changed ends.</p>
-                    )}
+
+                    {innings.legalBalls > 0 &&
+                      innings.legalBalls % 6 === 0 && (
+                        <p className="score-over-complete">
+                          Over complete.
+                        </p>
+                      )}
+
                   </section>
 
                   <section className="score-panel score-recent-panel">
+
                     <div className="score-panel-heading">
-                      <div><span className="score-panel-eyebrow">DELIVERY LOG</span><h3>Recent deliveries</h3></div>
-                    </div>
-                    {innings.deliveries.length ? (
-                      <div className="score-delivery-list">
-                        {innings.deliveries.map((delivery) => (
-                          <div className="score-delivery-item" key={delivery.id}>
-                            <span className="delivery-over">{delivery.over}</span>
-                            <strong className={delivery.eventType === 'bowler-change' ? 'delivery-result bowler-change' : delivery.wicket ? 'delivery-result wicket' : delivery.runs >= 4 ? 'delivery-result boundary' : 'delivery-result'}>
-                              {delivery.eventType === 'bowler-change' ? `Bowler: ${delivery.label}` : delivery.wicket ? 'WICKET' : delivery.label}
-                            </strong>
-                            <span className="delivery-total">{delivery.eventType === 'bowler-change' ? 'Changed' : `${delivery.runs} runs`}</span>
-                          </div>
-                        ))}
+                      <div>
+                        <span className="score-panel-eyebrow">
+                          DELIVERY LOG
+                        </span>
+                        <h3>Recent deliveries</h3>
                       </div>
-                    ) : <p className="score-empty-deliveries">The delivery log will appear here as you score.</p>}
+                    </div>
+
+                    <div className="delivery-history">
+  {deliveryHistory.length === 0 ? (
+    <p>No deliveries recorded yet.</p>
+  ) : (
+    [...deliveryHistory].reverse().map((delivery) => (
+      <div
+        className="delivery-history-item"
+        key={delivery.id}
+      >
+        <span>
+          {delivery.overNumber}.{delivery.ballInOver}
+        </span>
+
+        <strong>
+          {delivery.dismissalType
+            ? "W"
+            : delivery.wides > 0
+              ? `Wd ${delivery.totalRuns}`
+              : delivery.noBalls > 0
+                ? `Nb ${delivery.totalRuns}`
+                : delivery.byes > 0
+                  ? `B ${delivery.byes}`
+                  : delivery.legByes > 0
+                    ? `Lb ${delivery.legByes}`
+                    : delivery.batterRuns}
+        </strong>
+
+        <span>
+          {delivery.bowler_name || "Bowler"} to{" "}
+          {delivery.striker_name || "Batter"}
+        </span>
+
+        {delivery.dismissalType && (
+          <span>
+            {delivery.dismissalType.replaceAll("_", " ")}
+            {delivery.dismissed_player_name
+              ? `: ${delivery.dismissed_player_name}`
+              : ""}
+          </span>
+        )}
+
+        {delivery.isPowerPlayDelivery && (
+          <span>Power Play</span>
+        )}
+      </div>
+    ))
+  )}
+</div>
+
                   </section>
 
                   <section className="score-panel score-admin-note">
                     <span className="score-note-icon">i</span>
+
                     <div>
-                      <strong>Frontend demo mode</strong>
-                      <p>Scores are currently held in this page only. Database saving and public live updates will be added after the frontend is complete.</p>
+                      <strong>Backend-connected scoring</strong>
+                      <p>
+                        Score changes are saved through the BCCUC scoring
+                        service. Live updates are distributed through
+                        Socket.IO.
+                      </p>
                     </div>
                   </section>
 
-                  <button type="button" className="score-reset-button" onClick={resetMatch}>Reset match</button>
+                  <button
+                    type="button"
+                    className="score-reset-button"
+                    onClick={resetMatch}
+                  >
+                    Back to match setup
+                  </button>
+
                 </aside>
+
               </div>
 
-              {match.status === 'live' && inningsComplete && match.currentInnings === 1 && (
-                <section className="score-next-innings">
-                  <div>
-                    <span className="score-panel-eyebrow">FIRST INNINGS COMPLETE</span>
-                    <h3>{firstInnings.battingTeam} finished on {firstInnings.total}/{firstInnings.wickets}</h3>
-                    <p>{secondInnings?.battingTeam || firstInnings.bowlingTeam} will need {target} runs to win.</p>
-                  </div>
-                  <button type="button" className="score-primary-button" onClick={startSecondInnings}>
-                    Start 2nd innings →
-                  </button>
-                </section>
-              )}
+              {/* FIRST INNINGS COMPLETE */}
 
-              {match.status === 'live' && inningsComplete && match.currentInnings === 2 && (
-                <section className="score-next-innings">
-                  <div>
-                    <span className="score-panel-eyebrow">SECOND INNINGS COMPLETE</span>
-                    <h3>Both innings have been completed.</h3>
-                    <p>The match result is ready.</p>
-                  </div>
-                  <button type="button" className="score-primary-button" onClick={() => {
-                    const finalMatch = completeMatch(match)
-                    setMatch(finalMatch)
-                    setNotice(finalMatch.result.text)
-                  }}>
-                    Complete match →
-                  </button>
-                </section>
-              )}
+              {inningsComplete &&
+                match.currentInnings === 1 && (
+                  <section className="score-next-innings">
+
+                    <div>
+                      <span className="score-panel-eyebrow">
+                        FIRST INNINGS COMPLETE
+                      </span>
+
+                      <h3>
+                        {firstInnings?.battingTeamName} finished on{' '}
+                        {firstInnings?.score?.runs}/
+                        {firstInnings?.score?.wickets}
+                      </h3>
+
+                      <p>
+                        {firstInnings?.bowlingTeamName} will need{' '}
+                        {target} runs to win.
+                      </p>
+                    </div>
+
+                    <div className="score-setup-grid">
+
+                      <label>
+                        Opening striker
+                        <select
+                          value={secondStrikerId}
+                          onChange={(event) =>
+                            setSecondStrikerId(event.target.value)
+                          }
+                        >
+                          <option value="">Select striker</option>
+
+                          {secondBattingSquad.map((player) => (
+                            <option
+                              key={player.player_id}
+                              value={player.player_id}
+                            >
+                              {getPlayerName(player)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label>
+                        Opening non-striker
+                        <select
+                          value={secondNonStrikerId}
+                          onChange={(event) =>
+                            setSecondNonStrikerId(event.target.value)
+                          }
+                        >
+                          <option value="">Select non-striker</option>
+
+                          {secondBattingSquad
+                            .filter(
+                              (player) =>
+                                String(player.player_id) !==
+                                String(secondStrikerId)
+                            )
+                            .map((player) => (
+                              <option
+                                key={player.player_id}
+                                value={player.player_id}
+                              >
+                                {getPlayerName(player)}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+
+                      <label>
+                        Opening bowler
+                        <select
+                          value={secondBowlerId}
+                          onChange={(event) =>
+                            setSecondBowlerId(event.target.value)
+                          }
+                        >
+                          <option value="">Select bowler</option>
+
+                          {secondBowlingSquad.map((player) => (
+                            <option
+                              key={player.player_id}
+                              value={player.player_id}
+                            >
+                              {getPlayerName(player)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                    </div>
+
+                    <button
+                      type="button"
+                      className="score-primary-button"
+                      onClick={startSecondInnings}
+                      disabled={scoringBusy}
+                    >
+                      Start 2nd innings →
+                    </button>
+
+                  </section>
+                )}
+
+              {/* SECOND INNINGS COMPLETE */}
+
+              {inningsComplete &&
+                match.currentInnings === 2 && (
+                  <section className="score-next-innings">
+
+                    <div>
+                      <span className="score-panel-eyebrow">
+                        SECOND INNINGS COMPLETE
+                      </span>
+
+                      <h3>Both innings have been completed.</h3>
+
+                      <p>
+                        The latest innings score is saved in the backend.
+                      </p>
+                    </div>
+
+                  </section>
+                )}
+
             </>
           )}
 
-          {match.status === 'completed' && (
-            <div className="score-completed-footer">
-              <p>{match.result?.text}</p>
-              <button type="button" className="score-primary-button" onClick={resetMatch}>Set up another match</button>
-            </div>
+          {backendStateLoading && (
+            <p>Refreshing live score...</p>
           )}
+
+          <p className="score-status-message">
+            {notice}
+          </p>
+
         </div>
       </main>
 

@@ -235,6 +235,7 @@ const login = async (req, res) => {
       fullName: member.full_name,
       loginName: member.login_name,
       role: member.role,
+      status: member.status,
     },
   });
 };
@@ -318,6 +319,13 @@ const refresh = async (req, res) => {
   const member = {
     id: session.member_id,
     role: session.role,
+    member: {
+      id: session.member_id,
+      fullName: session.full_name,
+      loginName: session.login_name,
+      role: session.role,
+      status: session.status,
+    },
   };
 
   const accessToken = createAccessToken(member);
@@ -332,6 +340,7 @@ const refresh = async (req, res) => {
       fullName: session.full_name,
       loginName: session.login_name,
       role: session.role,
+      status: session.status,
     },
   });
 };

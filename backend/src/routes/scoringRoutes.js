@@ -2,6 +2,7 @@ const express = require("express");
 
 const {
   getPublicInningsState,
+  getPublicInningsDeliveries,
   startInnings,
   addDelivery,
   activatePowerPlay,
@@ -106,6 +107,11 @@ router.post(
 router.get(
   "/innings/:inningsId/bowler-eligibility",
   getPublicBowlerEligibility
+);
+
+router.get(
+  "/innings/:inningsId/deliveries",
+  getPublicInningsDeliveries
 );
 
 module.exports = router;
