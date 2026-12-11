@@ -107,6 +107,9 @@ function ScoreEntry() {
 
   const [isResumeLoading, setIsResumeLoading] = useState(false)
   const [resumeError, setResumeError] = useState('')
+
+  const [showNoBallPrompt, setShowNoBallPrompt] = useState(false)
+  const [noBallRunsCompleted, setNoBallRunsCompleted] = useState('0')
   // --------------------------------------------------
   // LOAD TOURNAMENTS
   // --------------------------------------------------
@@ -873,34 +876,37 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
   }
 
   function recordExtra(type, runs = 1) {
-    if (type === 'Wide') {
-      return recordBackendDelivery({
-        wides: runs,
-        runsCompleted: 0,
-      })
-    }
-
-    if (type === 'No ball') {
-      return recordBackendDelivery({
-        noBalls: runs,
-        runsCompleted: 0,
-      })
-    }
-
-    if (type === 'Bye') {
-      return recordBackendDelivery({
-        byes: runs,
-        runsCompleted: Number(runsCompleted),
-      })
-    }
-
-    if (type === 'Leg bye') {
-      return recordBackendDelivery({
-        legByes: runs,
-        runsCompleted: Number(runsCompleted),
-      })
-    }
+  if (type === 'Wide') {
+    return recordBackendDelivery({
+      wides: runs,
+      runsCompleted: 0,
+    })
   }
+
+  if (type === 'No ball') {
+  const completedRuns = Number(runs)
+
+  return recordBackendDelivery({
+    noBalls: 1,
+    batterRuns: completedRuns,
+    runsCompleted: completedRuns,
+  })
+}
+
+  if (type === 'Bye') {
+    return recordBackendDelivery({
+      byes: runs,
+      runsCompleted: Number(runsCompleted),
+    })
+  }
+
+  if (type === 'Leg bye') {
+    return recordBackendDelivery({
+      legByes: runs,
+      runsCompleted: Number(runsCompleted),
+    })
+  }
+}
 
   // --------------------------------------------------
   // RECORD WICKET
@@ -1853,12 +1859,64 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
                         </button>
 
                         <button
-                          type="button"
-                          onClick={() => recordExtra('No ball')}
-                          disabled={scoringBusy}
-                        >
-                          +1 No ball
-                        </button>
+  type="button"
+  onClick={() => {
+    setNoBallRunsCompleted('0')
+    setShowNoBallPrompt(true)
+  }}
+  disabled={scoringBusy}
+>
+  +1 No ball
+</button>
+
+{showNoBallPrompt && (
+  <div className="no-ball-prompt">
+    <h3>Did the batter score any runs by running?</h3>
+
+    <div className="no-ball-options">
+      <button
+        type="button"
+        disabled={scoringBusy}
+        onClick={() => {
+          setShowNoBallPrompt(false)
+          recordExtra('No ball', 0)
+        }}
+      >
+        No
+      </button>
+
+      <select
+        value={noBallRunsCompleted}
+        onChange={(event) => setNoBallRunsCompleted(event.target.value)}
+        disabled={scoringBusy}
+      >
+        <option value="1">1 run</option>
+        <option value="2">2 runs</option>
+        <option value="3">3 runs</option>
+        <option value="4">4 runs</option>
+      </select>
+
+      <button
+        type="button"
+        disabled={scoringBusy}
+        onClick={() => {
+          setShowNoBallPrompt(false)
+          recordExtra('No ball', Number(noBallRunsCompleted))
+        }}
+      >
+        Confirm
+      </button>
+
+      <button
+        type="button"
+        disabled={scoringBusy}
+        onClick={() => setShowNoBallPrompt(false)}
+      >
+        Cancel
+      </button>
+    </div>
+  </div>
+)}
 
                         <label className="score-extra-input">
                           Bye
