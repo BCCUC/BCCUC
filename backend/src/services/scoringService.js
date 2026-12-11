@@ -4139,6 +4139,14 @@ if (latestEvent.event_type === "redo") {
   event = latestEvent;
 }
 
+const eventPayload =
+  typeof event.payload === "string"
+    ? JSON.parse(event.payload)
+    : event.payload || {};
+
+const previousMatchState =
+  eventPayload.matchResult?.previousMatchState || null;
+
     // A completed match can only be undone when this event
     // automatically produced the result being reversed.
     if (
@@ -4185,6 +4193,11 @@ if (latestEvent.event_type === "redo") {
       }
 
       const delivery = deliveryResult.rows[0];
+
+      const eventPayload =
+  typeof event.payload === "string"
+    ? JSON.parse(event.payload)
+    : event.payload || {};
 
       const batterRuns = Number(delivery.batter_runs);
       const byes = Number(delivery.byes);
