@@ -31,6 +31,41 @@ function getStrikeRate(runs, balls) {
   return balls ? ((runs / balls) * 100).toFixed(1) : '0.0'
 }
 
+function getDeliveryDisplay(delivery) {
+  const dismissalType =
+    delivery.dismissalType || delivery.dismissal_type
+
+  const batterRuns = Number(
+    delivery.batterRuns ?? delivery.batter_runs ?? 0
+  )
+
+  if (dismissalType === 'run_out') {
+    return `W+${batterRuns}`
+  }
+
+  if (dismissalType) {
+    return 'W'
+  }
+
+  if (Number(delivery.wides || 0) > 0) {
+    return `Wd ${delivery.totalRuns ?? delivery.total_runs}`
+  }
+
+  if (Number(delivery.noBalls ?? delivery.no_balls ?? 0) > 0) {
+    return `Nb ${delivery.totalRuns ?? delivery.total_runs}`
+  }
+
+  if (Number(delivery.byes || 0) > 0) {
+    return `B ${delivery.byes}`
+  }
+
+  if (Number(delivery.legByes ?? delivery.leg_byes ?? 0) > 0) {
+    return `Lb ${delivery.legByes ?? delivery.leg_byes}`
+  }
+
+  return batterRuns
+}
+
 function getEconomy(runs, balls) {
   return balls ? ((runs / balls) * 6).toFixed(1) : '0.0'
 }
@@ -110,6 +145,9 @@ function ScoreEntry() {
 
   const [showNoBallPrompt, setShowNoBallPrompt] = useState(false)
   const [noBallRunsCompleted, setNoBallRunsCompleted] = useState('0')
+
+  const [showRunOutPrompt, setShowRunOutPrompt] = useState(false)
+  const [runOutRunsCompleted, setRunOutRunsCompleted] = useState('0')
   // --------------------------------------------------
   // LOAD TOURNAMENTS
   // --------------------------------------------------
@@ -858,10 +896,12 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
       await refreshScoringData()
 
       setNotice('Delivery saved successfully.')
+      return true
     } catch (error) {
       setNotice(
         error.message || 'Unable to save the delivery.'
       )
+      return false
     } finally {
       setScoringBusy(false)
     }
@@ -913,30 +953,73 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
   // --------------------------------------------------
 
   async function recordWicket() {
-    if (!dismissedPlayerId) {
-      setNotice('Select the dismissed batter.')
-      return
-    }
-
-    if (
-      wicketsRemaining > 1 &&
-      !incomingBatterId
-    ) {
-      setNotice('Select the incoming batter.')
-      return
-    }
-
-    await recordBackendDelivery({
-      dismissalType,
-      dismissedPlayerId,
-      incomingBatterId: incomingBatterId || null,
-      fielderId: fielderId || null,
-    })
-
+  // Run outs need additional scoring details.
+  if (dismissalType === 'run_out') {
+    setRunOutRunsCompleted('0')
     setDismissedPlayerId('')
-    setIncomingBatterId('')
-    setFielderId('')
+    setShowRunOutPrompt(true)
+    return
   }
+
+  if (!dismissedPlayerId) {
+    setNotice('Select the dismissed batter.')
+    return
+  }
+
+  if (
+    wicketsRemaining > 1 &&
+    !incomingBatterId
+  ) {
+    setNotice('Select the incoming batter.')
+    return
+  }
+
+  await recordBackendDelivery({
+    dismissalType,
+    dismissedPlayerId,
+    incomingBatterId: incomingBatterId || null,
+    fielderId: fielderId || null,
+  })
+
+  setDismissedPlayerId('')
+  setIncomingBatterId('')
+  setFielderId('')
+}
+
+async function confirmRunOut() {
+  if (!dismissedPlayerId) {
+    setNotice('Select the dismissed batter.')
+    return
+  }
+
+  if (
+    wicketsRemaining > 1 &&
+    !incomingBatterId
+  ) {
+    setNotice('Select the incoming batter.')
+    return
+  }
+
+  const completedRuns = Number(runOutRunsCompleted)
+
+  const saved = await recordBackendDelivery({
+    batterRuns: completedRuns,
+    runsCompleted: completedRuns,
+    battersCrossed: false,
+
+    dismissalType: 'run_out',
+    dismissedPlayerId,
+    incomingBatterId: incomingBatterId || null,
+    fielderId: fielderId || null,
+  })
+
+  if (!saved) return
+
+  setShowRunOutPrompt(false)
+  setDismissedPlayerId('')
+  setIncomingBatterId('')
+  setFielderId('')
+}
 
   // --------------------------------------------------
   // CHANGE BOWLER
@@ -2021,29 +2104,32 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
                           </select>
                         </label>
 
-                        <label className="score-extra-input">
-                          Dismissed batter
-                          <select
-                            value={dismissedPlayerId}
-                            onChange={(event) =>
-                              setDismissedPlayerId(event.target.value)
-                            }
-                            disabled={scoringBusy}
-                          >
-                            <option value="">Select batter</option>
+                        {dismissalType !== 'run_out' && (
+  <label className="score-extra-input">
+    Dismissed batter
 
-                            {[striker, nonStriker]
-                              .filter(Boolean)
-                              .map((player) => (
-                                <option
-                                  key={player.id}
-                                  value={player.id}
-                                >
-                                  {player.name}
-                                </option>
-                              ))}
-                          </select>
-                        </label>
+    <select
+      value={dismissedPlayerId}
+      onChange={(event) =>
+        setDismissedPlayerId(event.target.value)
+      }
+      disabled={scoringBusy}
+    >
+      <option value="">Select batter</option>
+
+      {[striker, nonStriker]
+        .filter(Boolean)
+        .map((player) => (
+          <option
+            key={player.id}
+            value={player.id}
+          >
+            {player.name}
+          </option>
+        ))}
+    </select>
+  </label>
+)}
 
                         <label className="score-extra-input">
                           Incoming batter
@@ -2108,6 +2194,73 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
                         <span>✕</span> WICKET
                       </button>
 
+                      {showRunOutPrompt && (
+  <div className="no-ball-prompt">
+    <h3>Run Out Details</h3>
+
+    <label className="score-extra-input">
+      How many runs were completed before the wicket was broken?
+
+      <select
+        value={runOutRunsCompleted}
+        onChange={(event) =>
+          setRunOutRunsCompleted(event.target.value)
+        }
+        disabled={scoringBusy}
+      >
+        <option value="0">None</option>
+        <option value="1">1 run</option>
+        <option value="2">2 runs</option>
+        <option value="3">3 runs</option>
+        <option value="4">4 runs</option>
+      </select>
+    </label>
+
+    <label className="score-extra-input">
+      Which batter was dismissed?
+
+      <select
+        value={dismissedPlayerId}
+        onChange={(event) =>
+          setDismissedPlayerId(event.target.value)
+        }
+        disabled={scoringBusy}
+      >
+        <option value="">Select dismissed batter</option>
+
+        {[striker, nonStriker]
+          .filter(Boolean)
+          .map((player) => (
+            <option
+              key={player.id}
+              value={player.id}
+            >
+              {player.name}
+            </option>
+          ))}
+      </select>
+    </label>
+
+    <div className="no-ball-options">
+      <button
+        type="button"
+        onClick={confirmRunOut}
+        disabled={scoringBusy}
+      >
+        Confirm Run Out
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setShowRunOutPrompt(false)}
+        disabled={scoringBusy}
+      >
+        Cancel
+      </button>
+    </div>
+  </div>
+)}
+
                       <div className="score-control-footer">
                         <p>{notice}</p>
 
@@ -2159,15 +2312,16 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
       return delivery.overNumber === currentOver;
     })
     .map((delivery) => (
-      <span key={delivery.id} className="current-over-ball">
-        {delivery.dismissalType
-          ? "W"
-          : delivery.wides > 0
-            ? "Wd"
-            : delivery.noBalls > 0
-              ? "Nb"
-              : delivery.totalRuns}
-      </span>
+      <span
+  key={delivery.id}
+  className={`current-over-ball ${
+    (delivery.dismissalType || delivery.dismissal_type)
+      ? 'wicket'
+      : ''
+  }`}
+>
+  {getDeliveryDisplay(delivery)}
+</span>
     ))}
 </div>
                     </div>
@@ -2206,18 +2360,8 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
         </span>
 
         <strong>
-          {delivery.dismissalType
-            ? "W"
-            : delivery.wides > 0
-              ? `Wd ${delivery.totalRuns}`
-              : delivery.noBalls > 0
-                ? `Nb ${delivery.totalRuns}`
-                : delivery.byes > 0
-                  ? `B ${delivery.byes}`
-                  : delivery.legByes > 0
-                    ? `Lb ${delivery.legByes}`
-                    : delivery.batterRuns}
-        </strong>
+  {getDeliveryDisplay(delivery)}
+</strong>
 
         <span>
           {delivery.bowler_name || "Bowler"} to{" "}
