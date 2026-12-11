@@ -18,6 +18,7 @@ import {
   changeScoringBatter,
   swapScoringEnds,
   undoScoringEvent,
+  redoScoringEvent,
   connectScoreSocket,
   getInningsDeliveries,
 } from '../services/liveScoreService'
@@ -699,8 +700,15 @@ const nextBowlerOptions = bowlingOptions.filter(
     : 0
 
   const currentOverIndex = innings
-    ? Math.floor(innings.legalBalls / 6)
-    : 0
+  ? Math.floor(innings.legalBalls / 6)
+  : 0
+
+const currentOverDisplayNumber =
+  deliveryHistory.length > 0
+    ? Number(
+        deliveryHistory[deliveryHistory.length - 1].overNumber
+      )
+    : 1
 
   const secondBattingSquad = firstInnings
     ? (scorecard?.squads || []).filter(
@@ -1142,12 +1150,18 @@ async function confirmRunOut() {
     }
   }
 
-  // --------------------------------------------------
+    // --------------------------------------------------
   // UNDO
   // --------------------------------------------------
 
   async function undoLastAction() {
-    if (!activeInningsId || scoringBusy) return
+    if (
+      !activeInningsId ||
+      scoringBusy ||
+      !backendInningsState?.canUndo
+    ) {
+      return
+    }
 
     try {
       setScoringBusy(true)
@@ -1159,6 +1173,35 @@ async function confirmRunOut() {
     } catch (error) {
       setNotice(
         error.message || 'Unable to undo the last action.'
+      )
+    } finally {
+      setScoringBusy(false)
+    }
+  }
+
+  // --------------------------------------------------
+  // REDO
+  // --------------------------------------------------
+
+  async function redoLastAction() {
+    if (
+      !activeInningsId ||
+      scoringBusy ||
+      !backendInningsState?.canRedo
+    ) {
+      return
+    }
+
+    try {
+      setScoringBusy(true)
+
+      await redoScoringEvent(activeInningsId)
+      await refreshScoringData()
+
+      setNotice('Last undone action restored successfully.')
+    } catch (error) {
+      setNotice(
+        error.message || 'Unable to redo the last action.'
       )
     } finally {
       setScoringBusy(false)
@@ -2319,22 +2362,70 @@ async function confirmRunOut() {
   </div>
 )}
 
+                                            <div className="score-control-footer">
+                        <p>{notice}</p>
+
+                        <div className="score-history-actions">
+                          <button
+                            type="button"
+                            className="score-undo-button"
+                            disabled={
+                              scoringBusy ||
+                              !backendInningsState?.canUndo
+                            }
+                            onClick={undoLastAction}
+                          >
+                            ↶ Undo last action
+                          </button>
+
+                          <button
+                            type="button"
+                            className="score-undo-button"
+                            disabled={
+                              scoringBusy ||
+                              !backendInningsState?.canRedo
+                            }
+                            onClick={redoLastAction}
+                          >
+                            ↷ Redo last action
+                          </button>
+                        </div>
+                      </div>
+
+                    </section>
+                                    )}
+
+                  {inningsComplete && (
+                    <section className="score-panel">
                       <div className="score-control-footer">
                         <p>{notice}</p>
 
-                        <button
-                          type="button"
-                          className="score-undo-button"
-                          disabled={
-                            scoringBusy ||
-                            !backendInningsState?.last_event_number
-                          }
-                          onClick={undoLastAction}
-                        >
-                          ↶ Undo last action
-                        </button>
-                      </div>
+                        <div className="score-history-actions">
+                          <button
+                            type="button"
+                            className="score-undo-button"
+                            disabled={
+                              scoringBusy ||
+                              !backendInningsState?.canUndo
+                            }
+                            onClick={undoLastAction}
+                          >
+                            ↶ Undo last action
+                          </button>
 
+                          <button
+                            type="button"
+                            className="score-undo-button"
+                            disabled={
+                              scoringBusy ||
+                              !backendInningsState?.canRedo
+                            }
+                            onClick={redoLastAction}
+                          >
+                            ↷ Redo last action
+                          </button>
+                        </div>
+                      </div>
                     </section>
                   )}
 
@@ -2355,21 +2446,17 @@ async function confirmRunOut() {
                       </div>
 
                       <strong className="score-over-number">
-                        {currentOverIndex + 1}
+                        {currentOverDisplayNumber}
                       </strong>
                     </div>
 
                     <div className="score-current-over">
                      <div className="current-over-deliveries">
   {deliveryHistory
-    .filter((delivery) => {
-      const currentOver =
-        Math.floor(
-          Number(backendInningsState?.legal_balls || 0) / 6
-        ) + 1;
-
-      return Number(delivery.overNumber) === currentOver;
-    })
+   .filter(
+  (delivery) =>
+    Number(delivery.overNumber) === currentOverDisplayNumber
+)
     .map((delivery) => (
       <span
         key={delivery.id}

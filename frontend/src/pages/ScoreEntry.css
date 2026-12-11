@@ -1528,3 +1528,15 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+.score-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.score-history-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

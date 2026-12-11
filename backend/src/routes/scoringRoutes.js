@@ -10,6 +10,7 @@ const {
   changeBatter,
   swapEnds,
   undoLastScoringEvent,
+  redoLastScoringEvent,
   completeInnings,
   getPublicLiveMatches,
   getPublicMatchScorecard,
@@ -101,6 +102,12 @@ router.post(
   "/innings/:inningsId/undo",
   requireAuth,
   undoLastScoringEvent
+);
+
+router.post(
+  "/innings/:inningsId/redo",
+  requireAuth,
+  redoLastScoringEvent
 );
 
 // Public: retrieve eligible new bowlers for an innings.

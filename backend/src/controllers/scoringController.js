@@ -13,6 +13,7 @@ const {
   changeBatter: changeBatterService,
   swapEnds: swapEndsService,
   undoLastEvent: undoLastEventService,
+  redoLastEvent: redoLastEventService,
   completeInnings: completeInningsService,
 } = require("../services/scoringService");
 
@@ -354,6 +355,32 @@ const completeInnings = async (req, res, next) => {
   }
 };
 
+const redoLastScoringEvent = async (req, res, next) => {
+  try {
+    const { inningsId } = req.params;
+
+    const result = await redoLastEventService({
+      inningsId,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(
+      req,
+      "redo_score_event",
+      inningsId,
+      result
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Last undone scoring event restored successfully.",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const undoLastScoringEvent = async (req, res, next) => {
   try {
     const inningsId = req.params.inningsId;
@@ -403,6 +430,7 @@ module.exports = {
   changeBatter,
   swapEnds,
   undoLastScoringEvent,
+  redoLastScoringEvent,
   completeInnings,
   getPublicLiveMatches,
   getPublicMatchScorecard,
