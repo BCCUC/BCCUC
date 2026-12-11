@@ -2225,6 +2225,41 @@ m.overs_per_innings
     const wicketsBefore = Number(current.wickets);
     const runsBefore = Number(current.total_runs);
 
+    // Require a different bowler at the start of every new over.
+if (legalBallsBefore > 0 && legalBallsBefore % 6 === 0) {
+  const previousOverNumber = Math.floor(legalBallsBefore / 6);
+
+  const previousOverResult = await client.query(
+    `
+      SELECT bowler_id
+      FROM deliveries
+      WHERE innings_id = $1
+        AND over_number = $2
+      ORDER BY delivery_number DESC
+      LIMIT 1
+    `,
+    [inningsId, previousOverNumber]
+  );
+
+  if (previousOverResult.rowCount === 0) {
+    throw new Error(
+      'Unable to verify the previous over bowler.'
+    );
+  }
+
+  const previousOverBowlerId =
+    previousOverResult.rows[0].bowler_id;
+
+  if (
+    String(current.current_bowler_id) ===
+    String(previousOverBowlerId)
+  ) {
+    throw new Error(
+      'Over completed. Select a different bowler before recording the next delivery.'
+    );
+  }
+}
+
     if (legalBallsBefore >= oversLimit * 6) {
       throw new Error("The allotted overs have already been completed.");
     }
