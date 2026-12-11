@@ -202,13 +202,6 @@ const validateDeliveryInput = (input) => {
     );
   }
 
-  if (dismissalType === "run_out" && !battersCrossed && runsCompleted > 0) {
-    // The scorer must explicitly confirm whether the batters crossed.
-    throw new Error(
-      "Please confirm whether the batters crossed before the run-out."
-    );
-  }
-
   if (incomingBatterId !== null) {
     validateId(incomingBatterId, "Incoming batter");
   }
@@ -2138,13 +2131,14 @@ const recordDelivery = async ({
   }
 
   if (
-    (batterRuns === 4 || batterRuns === 6) &&
-    runsCompleted > 0
-  ) {
-    throw new Error(
-      "Boundary runs cannot also be recorded as completed runs."
-    );
-  }
+  dismissalType !== "run_out" &&
+  (batterRuns === 4 || batterRuns === 6) &&
+  runsCompleted > 0
+) {
+  throw new Error(
+    "Boundary runs cannot also be recorded as completed runs."
+  );
+}
 
   if (wides > 0 && dismissalType !== null &&
       !["run_out", "stumped", "hit_wicket", "obstructing_field"].includes(dismissalType)) {
@@ -2512,8 +2506,8 @@ await enforceFourthOverBowlerRule(client, {
         strikerId,
         batterRuns,
         delivery.ballsFaced,
-        batterRuns === 4 ? 1 : 0,
-        batterRuns === 6 ? 1 : 0,
+        batterRuns === 4 && dismissalType !== "run_out" ? 1 : 0,
+        batterRuns === 6 && dismissalType !== "run_out" ? 1 : 0,
       ]
     );
 
