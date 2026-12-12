@@ -92,6 +92,7 @@ const setupMock = ({
     delivery_id: "delivery-1",
     event_number: eventNumber,
     event_type: eventType,
+    undone_at: null,
     payload: {
       adjustedTeamRuns,
       incomingBatterId,
@@ -135,7 +136,7 @@ const setupMock = ({
 
       if (
         normalizedSql.includes("FROM innings_events") &&
-        normalizedSql.includes("event_type <> 'undo'")
+        normalizedSql.includes("ORDER BY event_number DESC")
       ) {
         return {
           rows: [event],

@@ -472,6 +472,132 @@ const finalizeRegularMatchResult = async (
   };
 };
 
+// Return players who have actually opened for this team in earlier
+// League Stage matches in the same tournament. Only the first active
+// delivery of each earlier innings establishes the opening pair.
+const getPreviousOpeningBatterIds = async (
+  queryable,
+  { tournamentId, battingTeamId, matchNumber }
+) => {
+  const result = await queryable.query(
+    `
+      WITH first_active_delivery AS (
+        SELECT DISTINCT ON (i.id)
+          i.id AS innings_id,
+          d.striker_id,
+          d.non_striker_id
+        FROM matches prior_match
+        JOIN innings i
+          ON i.match_id = prior_match.id
+         AND i.innings_type = 'regular'
+         AND i.batting_team_id = $2
+        JOIN innings_events e
+          ON e.innings_id = i.id
+         AND e.event_type = 'delivery'
+         AND e.undone_at IS NULL
+        JOIN deliveries d
+          ON d.id = e.delivery_id
+        WHERE prior_match.tournament_id = $1
+          AND prior_match.match_type = 'league'
+          AND prior_match.match_stage = 'League Stage'
+          AND prior_match.match_number < $3
+        ORDER BY i.id, e.event_number ASC
+      )
+      SELECT DISTINCT opener.player_id
+      FROM first_active_delivery first_delivery
+      CROSS JOIN LATERAL (
+        VALUES
+          (first_delivery.striker_id),
+          (first_delivery.non_striker_id)
+      ) AS opener(player_id)
+      WHERE opener.player_id IS NOT NULL
+    `,
+    [tournamentId, battingTeamId, matchNumber]
+  );
+
+  return new Set(
+    result.rows.map((row) => String(row.player_id))
+  );
+};
+
+const getOpeningBatterEligibility = async (matchId, battingTeamId) => {
+  validateId(matchId, "Match ID");
+  validateId(battingTeamId, "Batting team");
+
+  const matchResult = await pool.query(
+    `
+      SELECT
+        id,
+        tournament_id,
+        match_number,
+        match_type,
+        match_stage
+      FROM matches
+      WHERE id = $1
+    `,
+    [matchId]
+  );
+
+  if (matchResult.rowCount === 0) {
+    throw new Error("Match was not found.");
+  }
+
+  const match = matchResult.rows[0];
+  const requirementApplies =
+    match.match_type === "league" &&
+    match.match_stage === "League Stage";
+
+  const previousOpenerIds = requirementApplies
+    ? await getPreviousOpeningBatterIds(pool, {
+        tournamentId: match.tournament_id,
+        battingTeamId,
+        matchNumber: match.match_number,
+      })
+    : new Set();
+
+  const squadResult = await pool.query(
+    `
+      SELECT
+        p.id AS player_id,
+        p.full_name,
+        p.display_name,
+        p.role
+      FROM match_players mp
+      JOIN players p ON p.id = mp.player_id
+      WHERE mp.match_id = $1
+        AND mp.team_id = $2
+      ORDER BY p.full_name
+    `,
+    [matchId, battingTeamId]
+  );
+
+  const previousOpeners = squadResult.rows
+    .filter((player) => previousOpenerIds.has(String(player.player_id)))
+    .map((player) => ({
+      playerId: player.player_id,
+      fullName: player.full_name,
+      displayName: player.display_name,
+      role: player.role,
+    }));
+
+  const eligibleNewOpeners = squadResult.rows
+    .filter((player) => !previousOpenerIds.has(String(player.player_id)))
+    .map((player) => ({
+      playerId: player.player_id,
+      fullName: player.full_name,
+      displayName: player.display_name,
+      role: player.role,
+    }));
+
+  return {
+    matchId,
+    battingTeamId,
+    requirementApplies,
+    previousOpeners,
+    eligibleNewOpeners,
+  };
+};
+
 const startInnings = async ({
   matchId,
   inningsNumber,
@@ -545,6 +671,7 @@ const startInnings = async ({
           m.tournament_id,
           m.match_number,
           m.match_type,
+          m.match_stage,
           m.status,
           m.batting_first_team_id,
           m.overs_per_innings
@@ -603,50 +730,27 @@ const startInnings = async ({
       throw new Error("This innings has already been started.");
     }
 
-    // Enforce opening-pair rules across league matches in this tournament.
-    if (match.match_type === "league" && inningsType === "regular") {
-      const previousOpeningsResult = await client.query(
-        `
-          SELECT
-            m.match_number,
-            e.payload->>'strikerId' AS striker_id,
-            e.payload->>'nonStrikerId' AS non_striker_id
-          FROM matches m
-          JOIN innings i
-            ON i.match_id = m.id
-           AND i.innings_type = 'regular'
-           AND i.batting_team_id = $2
-          JOIN innings_events e
-            ON e.innings_id = i.id
-           AND e.event_type = 'start_innings'
-           AND e.undone_at IS NULL
-          WHERE m.tournament_id = $1
-            AND m.match_type = 'league'
-            AND m.match_number < $3
-          ORDER BY m.match_number DESC
-        `,
-        [match.tournament_id, battingTeamId, match.match_number]
-      );
-
-      const previousOpenings = previousOpeningsResult.rows;
-
-      const proposedPair = [strikerId, nonStrikerId].sort();
-
-      const repeatedPair = previousOpenings.some((opening) => {
-        const previousPair = [
-          opening.striker_id,
-          opening.non_striker_id,
-        ].sort();
-
-        return (
-          previousPair[0] === proposedPair[0] &&
-          previousPair[1] === proposedPair[1]
-        );
+    // Enforce first-time opening participation in League Stage matches.
+    // A player counts as an opener only after facing/being at the crease
+    // for an actual active delivery, not merely after innings setup.
+    if (
+      match.match_type === "league" &&
+      match.match_stage === "League Stage" &&
+      inningsType === "regular"
+    ) {
+      const previousOpenerIds = await getPreviousOpeningBatterIds(client, {
+        tournamentId: match.tournament_id,
+        battingTeamId,
+        matchNumber: match.match_number,
       });
 
-      if (repeatedPair) {
+      const bothOpenersPreviouslyUsed =
+        previousOpenerIds.has(String(strikerId)) &&
+        previousOpenerIds.has(String(nonStrikerId));
+
+      if (bothOpenersPreviouslyUsed) {
         throw new Error(
-          "This opening pair has already opened in an earlier league match. Choose a different pair."
+          "At least one opening batter must be making their first League Stage opening appearance for this team. Choose at least one eligible new opener."
         );
       }
     }
@@ -1127,12 +1231,90 @@ const getInningsDeliveries = async (inningsId, limit = 24) => {
   }));
 };
 
+const getCompletedOverBowlerIds = async (
+  queryable,
+  {
+    tournamentId,
+    bowlingTeamId,
+    beforeMatchNumber,
+    inningsId,
+    throughOver = null,
+  }
+) => {
+  if (inningsId) {
+    const result = await queryable.query(
+      `
+        SELECT DISTINCT completed_over.bowler_id
+        FROM (
+          SELECT
+            d.innings_id,
+            d.over_number,
+            d.bowler_id
+          FROM deliveries d
+          JOIN innings_events e
+            ON e.delivery_id = d.id
+           AND e.event_type = 'delivery'
+           AND e.undone_at IS NULL
+          WHERE d.innings_id = $1
+            AND ($2::integer IS NULL OR d.over_number <= $2)
+          GROUP BY d.innings_id, d.over_number, d.bowler_id
+          HAVING COUNT(*) FILTER (
+            WHERE d.is_legal_delivery IS TRUE
+          ) >= 6
+        ) AS completed_over
+      `,
+      [inningsId, throughOver]
+    );
+
+    return new Set(
+      result.rows.map((row) => String(row.bowler_id))
+    );
+  }
+
+  const result = await queryable.query(
+    `
+      SELECT DISTINCT completed_over.bowler_id
+      FROM (
+        SELECT
+          prior_innings.id AS innings_id,
+          d.over_number,
+          d.bowler_id
+        FROM matches prior_match
+        JOIN innings prior_innings
+          ON prior_innings.match_id = prior_match.id
+         AND prior_innings.bowling_team_id = $2
+         AND prior_innings.innings_type = 'regular'
+        JOIN deliveries d
+          ON d.innings_id = prior_innings.id
+        JOIN innings_events e
+          ON e.delivery_id = d.id
+         AND e.event_type = 'delivery'
+         AND e.undone_at IS NULL
+        WHERE prior_match.tournament_id = $1
+          AND prior_match.match_type = 'league'
+          AND prior_match.match_stage = 'League Stage'
+          AND prior_match.match_number < $3
+        GROUP BY prior_innings.id, d.over_number, d.bowler_id
+        HAVING COUNT(*) FILTER (
+          WHERE d.is_legal_delivery IS TRUE
+        ) >= 6
+      ) AS completed_over
+    `,
+    [tournamentId, bowlingTeamId, beforeMatchNumber]
+  );
+
+  return new Set(
+    result.rows.map((row) => String(row.bowler_id))
+  );
+};
+
 const enforceFourthOverBowlerRule = async (
   client,
   {
     tournamentId,
     matchNumber,
     matchType,
+    matchStage,
     inningsType,
     oversPerInnings,
     bowlingTeamId,
@@ -1143,6 +1325,7 @@ const enforceFourthOverBowlerRule = async (
 ) => {
   const requirementApplies =
     matchType === "league" &&
+    matchStage === "League Stage" &&
     inningsType === "regular" &&
     Number(oversPerInnings) === 4 &&
     overNumber === 4;
@@ -1151,51 +1334,29 @@ const enforceFourthOverBowlerRule = async (
     return;
   }
 
-  // Find bowlers who delivered in earlier league matches
-  // for this same team and tournament.
-  const previousBowlersResult = await client.query(
-    `
-      SELECT DISTINCT d.bowler_id
-      FROM matches prior_match
-      JOIN innings prior_innings
-        ON prior_innings.match_id = prior_match.id
-       AND prior_innings.bowling_team_id = $2
-       AND prior_innings.innings_type = 'regular'
-      JOIN deliveries d
-        ON d.innings_id = prior_innings.id
-      JOIN innings_events e
-        ON e.delivery_id = d.id
-       AND e.event_type = 'delivery'
-       AND e.undone_at IS NULL
-      WHERE prior_match.tournament_id = $1
-        AND prior_match.match_type = 'league'
-        AND prior_match.match_number < $3
-    `,
-    [tournamentId, bowlingTeamId, matchNumber]
+  // A bowler is considered to have participated only after completing
+  // six legal balls in an over in an earlier League Stage match.
+  const previouslyUsedBowlers = await getCompletedOverBowlerIds(
+    client,
+    {
+      tournamentId,
+      bowlingTeamId,
+      beforeMatchNumber: matchNumber,
+    }
   );
 
-  const previouslyUsedBowlers = new Set(
-    previousBowlersResult.rows.map((row) => String(row.bowler_id))
+  // A first-time bowler only satisfies this match's requirement after
+  // completing a full over in overs 1-3. Partial overs do not qualify.
+  const currentEarlyBowlerIds = await getCompletedOverBowlerIds(
+    client,
+    {
+      inningsId,
+      throughOver: 3,
+    }
   );
 
-  // Check whether a genuinely new bowler has already delivered
-  // during overs 1–3 of the current innings.
-  const earlyBowlersResult = await client.query(
-    `
-      SELECT DISTINCT d.bowler_id
-      FROM deliveries d
-      JOIN innings_events e
-        ON e.delivery_id = d.id
-       AND e.event_type = 'delivery'
-       AND e.undone_at IS NULL
-      WHERE d.innings_id = $1
-        AND d.over_number BETWEEN 1 AND 3
-    `,
-    [inningsId]
-  );
-
-  const newBowlerAlreadyUsed = earlyBowlersResult.rows.some(
-    (row) => !previouslyUsedBowlers.has(String(row.bowler_id))
+  const newBowlerAlreadyUsed = [...currentEarlyBowlerIds].some(
+    (id) => !previouslyUsedBowlers.has(id)
   );
 
   if (
@@ -1203,7 +1364,7 @@ const enforceFourthOverBowlerRule = async (
     previouslyUsedBowlers.has(String(bowlerId))
   ) {
     throw new Error(
-      "A new bowler who has never bowled in an earlier league match must bowl the fourth over. Choose an eligible new bowler."
+      "A bowler who has never completed an over in an earlier League Stage match must bowl the fourth over. Choose an eligible new bowler."
     );
   }
 };
@@ -1222,7 +1383,8 @@ const getBowlerEligibility = async (inningsId) => {
         m.tournament_id,
         m.match_number,
         m.match_type,
-m.overs_per_innings
+        m.match_stage,
+        m.overs_per_innings
       FROM innings i
       JOIN matches m ON m.id = i.match_id
       WHERE i.id = $1
@@ -1238,59 +1400,30 @@ m.overs_per_innings
 
   const requirementApplies =
     innings.match_type === "league" &&
+    innings.match_stage === "League Stage" &&
     innings.innings_type === "regular" &&
     Number(innings.overs_per_innings) === 4;
 
-  const previousBowlersResult = await pool.query(
-    `
-      SELECT DISTINCT d.bowler_id
-      FROM matches prior_match
-      JOIN innings prior_innings
-        ON prior_innings.match_id = prior_match.id
-       AND prior_innings.bowling_team_id = $2
-       AND prior_innings.innings_type = 'regular'
-      JOIN deliveries d
-        ON d.innings_id = prior_innings.id
-      JOIN innings_events e
-        ON e.delivery_id = d.id
-       AND e.event_type = 'delivery'
-       AND e.undone_at IS NULL
-      WHERE prior_match.tournament_id = $1
-        AND prior_match.match_type = 'league'
-        AND prior_match.match_number < $3
-    `,
-    [
-      innings.tournament_id,
-      innings.bowling_team_id,
-      innings.match_number,
-    ]
+  const previousBowlerIds = await getCompletedOverBowlerIds(
+    pool,
+    {
+      tournamentId: innings.tournament_id,
+      bowlingTeamId: innings.bowling_team_id,
+      beforeMatchNumber: innings.match_number,
+    }
   );
 
-  const previousBowlerIds = new Set(
-    previousBowlersResult.rows.map((row) => String(row.bowler_id))
-  );
-
-  const currentBowlersResult = await pool.query(
-    `
-      SELECT DISTINCT d.bowler_id
-      FROM deliveries d
-      JOIN innings_events e
-        ON e.delivery_id = d.id
-       AND e.event_type = 'delivery'
-       AND e.undone_at IS NULL
-      WHERE d.innings_id = $1
-        AND d.over_number BETWEEN 1 AND 3
-    `,
-    [inningsId]
-  );
-
-  const currentEarlyBowlerIds = currentBowlersResult.rows.map(
-    (row) => String(row.bowler_id)
+  const currentEarlyBowlerIds = await getCompletedOverBowlerIds(
+    pool,
+    {
+      inningsId,
+      throughOver: 3,
+    }
   );
 
   const requirementSatisfied =
     !requirementApplies ||
-    currentEarlyBowlerIds.some(
+    [...currentEarlyBowlerIds].some(
       (bowlerId) => !previousBowlerIds.has(bowlerId)
     );
 
@@ -2240,7 +2373,8 @@ const recordDelivery = async ({
           m.tournament_id,
           m.match_number,
           m.match_type,
-m.overs_per_innings
+          m.match_stage,
+          m.overs_per_innings
         FROM innings i
         JOIN innings_state s ON s.innings_id = i.id
         JOIN matches m ON m.id = i.match_id
@@ -2394,6 +2528,7 @@ await enforceFourthOverBowlerRule(client, {
   tournamentId: current.tournament_id,
   matchNumber: current.match_number,
   matchType: current.match_type,
+  matchStage: current.match_stage,
   inningsType: current.innings_type,
   oversPerInnings: current.overs_per_innings,
   bowlingTeamId: current.bowling_team_id,
@@ -3233,7 +3368,8 @@ const changeBowler = async ({
           m.tournament_id,
           m.match_number,
           m.match_type,
-m.overs_per_innings,
+          m.match_stage,
+          m.overs_per_innings,
           i.innings_type
         FROM innings i
         JOIN innings_state s ON s.innings_id = i.id
@@ -3308,6 +3444,7 @@ await enforceFourthOverBowlerRule(client, {
   tournamentId: current.tournament_id,
   matchNumber: current.match_number,
   matchType: current.match_type,
+  matchStage: current.match_stage,
   inningsType: current.innings_type,
   oversPerInnings: current.overs_per_innings,
   bowlingTeamId: current.bowling_team_id,
@@ -5161,6 +5298,7 @@ module.exports = {
   validateDeliveryInput,
   withTransaction,
   startInnings,
+  getOpeningBatterEligibility,
   getInningsState,
   getBowlerEligibility,
   enforceFourthOverBowlerRule,
