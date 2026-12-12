@@ -22,6 +22,8 @@ import {
   activateScoringPowerPlay,
   connectScoreSocket,
   getInningsDeliveries,
+  getOpeningBatterEligibility,
+  getBowlerEligibility,
 } from '../services/liveScoreService'
 
 function getOvers(balls) {
@@ -104,6 +106,10 @@ function ScoreEntry() {
   const [openingStrikerId, setOpeningStrikerId] = useState('')
   const [openingNonStrikerId, setOpeningNonStrikerId] = useState('')
   const [openingBowlerId, setOpeningBowlerId] = useState('')
+  const [openingCorrection, setOpeningCorrection] = useState(null)
+  const [openingCorrectionTarget, setOpeningCorrectionTarget] = useState('first')
+  const [correctedOpeningNewId, setCorrectedOpeningNewId] = useState('')
+  const [correctedOpeningOtherId, setCorrectedOpeningOtherId] = useState('')
 
   const [secondStrikerId, setSecondStrikerId] = useState('')
   const [secondNonStrikerId, setSecondNonStrikerId] = useState('')
@@ -152,6 +158,9 @@ function ScoreEntry() {
   const [runOutRunsCompleted, setRunOutRunsCompleted] = useState('0')
 
   const [nextBowlerId, setNextBowlerId] = useState('')
+  const [bowlerEligibility, setBowlerEligibility] = useState(null)
+  const [bowlerEligibilityLoading, setBowlerEligibilityLoading] = useState(false)
+  const [bowlerEligibilityError, setBowlerEligibilityError] = useState('')
   // --------------------------------------------------
   // LOAD TOURNAMENTS
   // --------------------------------------------------
@@ -680,11 +689,33 @@ const hasExistingInnings = (scorecard?.innings || []).length > 0
   !inningsComplete
 )
 
-const nextBowlerOptions = bowlingOptions.filter(
-  (player) =>
+const upcomingOverNumber = innings
+  ? Math.floor(innings.legalBalls / 6) + 1
+  : 1
+
+const mustUseNewLeagueBowler = Boolean(
+  upcomingOverNumber === 4 &&
+  bowlerEligibility?.requirementApplies &&
+  !bowlerEligibility.requirementSatisfied
+)
+
+const eligibleNewBowlerIds = new Set(
+  (bowlerEligibility?.eligibleNewBowlers || []).map(
+    (player) => String(player.playerId)
+  )
+)
+
+const nextBowlerOptions = bowlingOptions.filter((player) => {
+  const isDifferentBowler =
     String(player.player_id) !==
     String(backendInningsState?.current_bowler_id)
-)
+
+  const meetsLeagueParticipationRule =
+    !mustUseNewLeagueBowler ||
+    eligibleNewBowlerIds.has(String(player.player_id))
+
+  return isDifferentBowler && meetsLeagueParticipationRule
+})
 
   const target = firstInnings
     ? Number(firstInnings.score?.runs || 0) + 1
@@ -723,6 +754,56 @@ const powerPlayOverNumber =
 const nextOverNumber = innings
   ? Math.floor(innings.legalBalls / 6) + 1
   : 1
+
+const shouldCheckFourthOverEligibility = Boolean(
+  activeInningsId &&
+  overNeedsNewBowler &&
+  nextOverNumber === 4
+)
+
+useEffect(() => {
+  let active = true
+
+  if (!shouldCheckFourthOverEligibility) {
+    setBowlerEligibility(null)
+    setBowlerEligibilityLoading(false)
+    setBowlerEligibilityError('')
+    return () => {
+      active = false
+    }
+  }
+
+  setBowlerEligibilityLoading(true)
+  setBowlerEligibilityError('')
+
+  getBowlerEligibility(activeInningsId)
+    .then((result) => {
+      if (active) {
+        setBowlerEligibility(result)
+      }
+    })
+    .catch((error) => {
+      if (active) {
+        setBowlerEligibility(null)
+        setBowlerEligibilityError(
+          error.message || 'Unable to check fourth-over bowler eligibility.'
+        )
+      }
+    })
+    .finally(() => {
+      if (active) {
+        setBowlerEligibilityLoading(false)
+      }
+    })
+
+  return () => {
+    active = false
+  }
+}, [
+  activeInningsId,
+  shouldCheckFourthOverEligibility,
+  nextOverNumber,
+])
 
 const hasDeliveryInCurrentOver = deliveryHistory.some(
   (delivery) =>
@@ -763,7 +844,7 @@ const canActivateDoubleTrouble = Boolean(
   // START FIRST INNINGS
   // --------------------------------------------------
 
-  async function startFirstInnings() {
+  async function startFirstInnings(openingOverride = null) {
     if (!selectedFixture || !team1 || !team2) {
       setNotice('Please select a valid tournament fixture.')
       return
@@ -774,41 +855,86 @@ const canActivateDoubleTrouble = Boolean(
       return
     }
 
-   if (![2, 3, 4].includes(Number(selectedOversPerInnings))) {
-  setNotice('Select 2, 3, or 4 overs per innings.')
-  return
-}
+    if (![2, 3, 4].includes(Number(selectedOversPerInnings))) {
+      setNotice('Select 2, 3, or 4 overs per innings.')
+      return
+    }
 
-    if (
-      !openingStrikerId ||
-      !openingNonStrikerId ||
-      !openingBowlerId
-    ) {
+    const strikerToUse =
+      openingOverride?.strikerId || openingStrikerId
+    const nonStrikerToUse =
+      openingOverride?.nonStrikerId || openingNonStrikerId
+
+    if (!strikerToUse || !nonStrikerToUse || !openingBowlerId) {
       setNotice(
         'Please select both opening batters and the opening bowler.'
       )
       return
     }
 
-    if (openingStrikerId === openingNonStrikerId) {
+    if (strikerToUse === nonStrikerToUse) {
       setNotice('The opening batters must be different players.')
       return
     }
 
     try {
       setScoringBusy(true)
+      setNotice('Checking opening-batter participation...')
+
+      const eligibility = await getOpeningBatterEligibility(
+        selectedMatchId,
+        battingFirstTeamId
+      )
+
+      const previousOpenerIds = new Set(
+        (eligibility.previousOpeners || []).map(
+          (player) => String(player.playerId)
+        )
+      )
+
+      const bothOpenersPreviouslyUsed =
+        eligibility.requirementApplies &&
+        previousOpenerIds.has(String(strikerToUse)) &&
+        previousOpenerIds.has(String(nonStrikerToUse))
+
+      if (bothOpenersPreviouslyUsed) {
+        const firstNewOpener = eligibility.eligibleNewOpeners?.[0]
+        const secondNewOpener = eligibility.eligibleNewOpeners?.find(
+          (player) =>
+            String(player.playerId) !== String(firstNewOpener?.playerId)
+        )
+        const returningOpener = eligibility.previousOpeners?.[0]
+
+        setOpeningCorrection(eligibility)
+        setOpeningCorrectionTarget('first')
+        setCorrectedOpeningNewId(
+          firstNewOpener ? String(firstNewOpener.playerId) : ''
+        )
+        setCorrectedOpeningOtherId(
+          secondNewOpener
+            ? String(secondNewOpener.playerId)
+            : returningOpener
+              ? String(returningOpener.playerId)
+              : ''
+        )
+        setNotice(
+          'Both selected batters have opened before. Choose at least one first-time opener.'
+        )
+        return
+      }
+
       setNotice('Starting the first innings...')
 
       const response = await startScoringInnings({
-  matchId: selectedMatchId,
-  inningsNumber: 1,
-  oversPerInnings: Number(selectedOversPerInnings),
-  battingTeamId: battingFirstTeamId,
-  bowlingTeamId: bowlingFirstTeamId,
-  strikerId: openingStrikerId,
-  nonStrikerId: openingNonStrikerId,
-  bowlerId: openingBowlerId,
-})
+        matchId: selectedMatchId,
+        inningsNumber: 1,
+        oversPerInnings: Number(selectedOversPerInnings),
+        battingTeamId: battingFirstTeamId,
+        bowlingTeamId: bowlingFirstTeamId,
+        strikerId: strikerToUse,
+        nonStrikerId: nonStrikerToUse,
+        bowlerId: openingBowlerId,
+      })
 
       const startedInnings = response.data?.innings
 
@@ -817,6 +943,10 @@ const canActivateDoubleTrouble = Boolean(
           'The backend did not return the new innings ID.'
         )
       }
+
+      setOpeningStrikerId(strikerToUse)
+      setOpeningNonStrikerId(nonStrikerToUse)
+      setOpeningCorrection(null)
 
       setMatch({
         status: 'live',
@@ -836,11 +966,37 @@ const canActivateDoubleTrouble = Boolean(
     }
   }
 
+  function confirmOpeningCorrection() {
+    if (!correctedOpeningNewId || !correctedOpeningOtherId) {
+      setNotice('Choose both corrected opening batters.')
+      return
+    }
+
+    if (
+      String(correctedOpeningNewId) ===
+      String(correctedOpeningOtherId)
+    ) {
+      setNotice('The corrected opening batters must be different.')
+      return
+    }
+
+    const correctedPair = {
+      strikerId: correctedOpeningNewId,
+      nonStrikerId: correctedOpeningOtherId,
+    }
+
+    if (openingCorrectionTarget === 'second') {
+      startSecondInnings(correctedPair)
+    } else {
+      startFirstInnings(correctedPair)
+    }
+  }
+
   // --------------------------------------------------
   // START SECOND INNINGS
   // --------------------------------------------------
 
-  async function startSecondInnings() {
+  async function startSecondInnings(openingOverride = null) {
     if (
       !firstInnings ||
       !inningsComplete ||
@@ -849,18 +1005,19 @@ const canActivateDoubleTrouble = Boolean(
       return
     }
 
-    if (
-      !secondStrikerId ||
-      !secondNonStrikerId ||
-      !secondBowlerId
-    ) {
+    const strikerToUse =
+      openingOverride?.strikerId || secondStrikerId
+    const nonStrikerToUse =
+      openingOverride?.nonStrikerId || secondNonStrikerId
+
+    if (!strikerToUse || !nonStrikerToUse || !secondBowlerId) {
       setNotice(
         'Select both opening batters and the opening bowler for the second innings.'
       )
       return
     }
 
-    if (secondStrikerId === secondNonStrikerId) {
+    if (strikerToUse === nonStrikerToUse) {
       setNotice(
         'The second-innings opening batters must be different.'
       )
@@ -869,6 +1026,50 @@ const canActivateDoubleTrouble = Boolean(
 
     try {
       setScoringBusy(true)
+      setNotice('Checking second-innings opening-batter participation...')
+
+      const eligibility = await getOpeningBatterEligibility(
+        selectedMatchId,
+        firstInnings.bowlingTeamId
+      )
+
+      const previousOpenerIds = new Set(
+        (eligibility.previousOpeners || []).map(
+          (player) => String(player.playerId)
+        )
+      )
+
+      const bothOpenersPreviouslyUsed =
+        eligibility.requirementApplies &&
+        previousOpenerIds.has(String(strikerToUse)) &&
+        previousOpenerIds.has(String(nonStrikerToUse))
+
+      if (bothOpenersPreviouslyUsed) {
+        const firstNewOpener = eligibility.eligibleNewOpeners?.[0]
+        const secondNewOpener = eligibility.eligibleNewOpeners?.find(
+          (player) =>
+            String(player.playerId) !== String(firstNewOpener?.playerId)
+        )
+        const returningOpener = eligibility.previousOpeners?.[0]
+
+        setOpeningCorrection(eligibility)
+        setOpeningCorrectionTarget('second')
+        setCorrectedOpeningNewId(
+          firstNewOpener ? String(firstNewOpener.playerId) : ''
+        )
+        setCorrectedOpeningOtherId(
+          secondNewOpener
+            ? String(secondNewOpener.playerId)
+            : returningOpener
+              ? String(returningOpener.playerId)
+              : ''
+        )
+        setNotice(
+          'Both selected second-innings batters have opened before. Choose at least one first-time opener.'
+        )
+        return
+      }
+
       setNotice('Starting the second innings...')
 
       const response = await startScoringInnings({
@@ -876,8 +1077,8 @@ const canActivateDoubleTrouble = Boolean(
         inningsNumber: 2,
         battingTeamId: firstInnings.bowlingTeamId,
         bowlingTeamId: firstInnings.battingTeamId,
-        strikerId: secondStrikerId,
-        nonStrikerId: secondNonStrikerId,
+        strikerId: strikerToUse,
+        nonStrikerId: nonStrikerToUse,
         bowlerId: secondBowlerId,
       })
 
@@ -888,6 +1089,10 @@ const canActivateDoubleTrouble = Boolean(
           'The backend did not return the second innings ID.'
         )
       }
+
+      setSecondStrikerId(strikerToUse)
+      setSecondNonStrikerId(nonStrikerToUse)
+      setOpeningCorrection(null)
 
       setMatch((previous) => ({
         ...previous,
@@ -1627,6 +1832,102 @@ async function confirmRunOut() {
 
               </div>
 
+              {openingCorrection && (
+                <div className="score-participation-backdrop" role="dialog" aria-modal="true" aria-labelledby="opening-correction-title">
+                  <section className="score-participation-modal">
+                    <span className="score-panel-eyebrow">LEAGUE STAGE PARTICIPATION</span>
+                    <h3 id="opening-correction-title">Choose a first-time opening batter</h3>
+                    <p>
+                      Both selected batters have opened in earlier League Stage matches for this team.
+                      Select a new opener first. The second batter may be another new opener or one
+                      previous opener.
+                    </p>
+
+                    <label>
+                      First-time opening batter
+                      <select
+                        value={correctedOpeningNewId}
+                        onChange={(event) => {
+                          const nextId = event.target.value
+                          setCorrectedOpeningNewId(nextId)
+                          if (String(nextId) === String(correctedOpeningOtherId)) {
+                            const replacement =
+                              openingCorrection.eligibleNewOpeners?.find(
+                                (player) => String(player.playerId) !== String(nextId)
+                              ) ||
+                              openingCorrection.previousOpeners?.[0]
+                            setCorrectedOpeningOtherId(
+                              replacement ? String(replacement.playerId) : ''
+                            )
+                          }
+                        }}
+                        disabled={scoringBusy}
+                      >
+                        <option value="">Select a first-time opener</option>
+                        {(openingCorrection.eligibleNewOpeners || []).map((player) => (
+                          <option key={player.playerId} value={player.playerId}>
+                            {player.displayName || player.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label>
+                      Second opening batter
+                      <select
+                        value={correctedOpeningOtherId}
+                        onChange={(event) => setCorrectedOpeningOtherId(event.target.value)}
+                        disabled={scoringBusy}
+                      >
+                        <option value="">Select second opener</option>
+                        {(openingCorrection.eligibleNewOpeners || [])
+                          .filter((player) => String(player.playerId) !== String(correctedOpeningNewId))
+                          .map((player) => (
+                            <option key={player.playerId} value={player.playerId}>
+                              {player.displayName || player.fullName}
+                            </option>
+                          ))}
+                        {(openingCorrection.previousOpeners || []).map((player) => (
+                          <option key={player.playerId} value={player.playerId}>
+                            {player.displayName || player.fullName} · previous opener
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {!(openingCorrection.eligibleNewOpeners || []).length && (
+                      <p className="score-participation-error">
+                        No eligible first-time opener is registered for this team.
+                      </p>
+                    )}
+
+                    <div className="score-participation-actions">
+                      <button
+                        type="button"
+                        className="score-button-secondary"
+                        onClick={() => setOpeningCorrection(null)}
+                        disabled={scoringBusy}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="score-button-primary"
+                        onClick={confirmOpeningCorrection}
+                        disabled={
+                          scoringBusy ||
+                          !correctedOpeningNewId ||
+                          !correctedOpeningOtherId ||
+                          !(openingCorrection.eligibleNewOpeners || []).length
+                        }
+                      >
+                        Confirm opening pair
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )}
+
               {scorecardLoading && (
                 <p>Loading registered match players...</p>
               )}
@@ -1819,6 +2120,28 @@ async function confirmRunOut() {
       Scoring is locked until a new bowler is selected.
     </p>
 
+    {shouldCheckFourthOverEligibility && bowlerEligibilityLoading && (
+      <p>Checking League Stage bowling participation...</p>
+    )}
+
+    {mustUseNewLeagueBowler && (
+      <p>
+        No first-time bowler has completed an over in overs 1–3.
+        The fourth over must be bowled by someone who has never completed
+        an over in an earlier League Stage match for this team.
+      </p>
+    )}
+
+    {bowlerEligibilityError && (
+      <p className="score-participation-error">{bowlerEligibilityError}</p>
+    )}
+
+    {mustUseNewLeagueBowler && !nextBowlerOptions.length && !bowlerEligibilityLoading && (
+      <p className="score-participation-error">
+        No eligible new bowler is available in this match squad.
+      </p>
+    )}
+
     <label className="score-extra-input">
       Next bowler
 
@@ -1827,7 +2150,12 @@ async function confirmRunOut() {
         onChange={(event) =>
           setNextBowlerId(event.target.value)
         }
-        disabled={scoringBusy}
+        disabled={
+          scoringBusy ||
+          bowlerEligibilityLoading ||
+          Boolean(bowlerEligibilityError) ||
+          (mustUseNewLeagueBowler && nextBowlerOptions.length === 0)
+        }
       >
         <option value="">Select a different bowler</option>
 

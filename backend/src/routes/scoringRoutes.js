@@ -2,6 +2,7 @@ const express = require("express");
 
 const {
   getPublicInningsState,
+  getPublicOpeningBatterEligibility,
   getPublicInningsDeliveries,
   startInnings,
   addDelivery,
@@ -108,6 +109,12 @@ router.post(
   "/innings/:inningsId/redo",
   requireAuth,
   redoLastScoringEvent
+);
+
+// Public: retrieve eligible and previously-used opening batters.
+router.get(
+  "/matches/:matchId/opening-batter-eligibility",
+  getPublicOpeningBatterEligibility
 );
 
 // Public: retrieve eligible new bowlers for an innings.

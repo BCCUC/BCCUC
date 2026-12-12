@@ -1,5 +1,6 @@
 const {
   startInnings: startInningsService,
+  getOpeningBatterEligibility,
   getInningsState,
   getBowlerEligibility,
   recordDelivery,
@@ -62,6 +63,23 @@ const getPublicInningsState = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: state,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Public: retrieve opening-batter participation for a League Stage match.
+const getPublicOpeningBatterEligibility = async (req, res, next) => {
+  try {
+    const result = await getOpeningBatterEligibility(
+      req.params.matchId,
+      req.query.battingTeamId
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: result,
     });
   } catch (error) {
     return handleScoringError(error, res, next);
@@ -422,6 +440,7 @@ const getPublicInningsDeliveries = async (req, res, next) => {
 
 module.exports = {
   getPublicInningsState,
+  getPublicOpeningBatterEligibility,
   getPublicBowlerEligibility,
   startInnings,
   addDelivery,

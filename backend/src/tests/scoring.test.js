@@ -264,17 +264,17 @@ test("rejects a fielder for a bowled dismissal", () => {
   );
 });
 
-test("rejects run-outs with completed runs when crossing is unconfirmed", () => {
-  assert.throws(
-    () =>
-      validateDeliveryInput({
-        ...validDelivery(),
-        dismissalType: "run_out",
-        dismissedPlayerId: "striker-1",
-        runsCompleted: 1,
-      }),
-    /confirm whether the batters crossed/i
-  );
+test("accepts run-outs with completed runs without a separate crossing prompt", () => {
+  const result = validateDeliveryInput({
+    ...validDelivery(),
+    dismissalType: "run_out",
+    dismissedPlayerId: "striker-1",
+    runsCompleted: 1,
+  });
+
+  assert.equal(result.dismissalType, "run_out");
+  assert.equal(result.runsCompleted, 1);
+  assert.equal(result.battersCrossed, false);
 });
 
 test("accepts a run-out when crossing is explicitly confirmed", () => {
@@ -413,13 +413,14 @@ test("accepts a valid incoming batter ID", () => {
 const createInningsMock = ({
   matchStatus = "scheduled",
   matchExists = true,
-  oversPerInnings = 20,
+  oversPerInnings = 4,
+  matchStage = "League Stage",
   tournamentId = "tournament-1",
   matchNumber = 2,
   matchType = "league",
   teams = [{ team_id: "team-1" }, { team_id: "team-2" }],
   existingInnings = [],
-  previousOpenings = [],
+  previousOpeners = [],
   players = [
     { team_id: "team-1", player_id: "player-1" },
     { team_id: "team-1", player_id: "player-2" },
@@ -441,14 +442,22 @@ const createInningsMock = ({
         return { rows: [], rowCount: 0 };
       }
 
-      // Historical opening-pair lookup.
+      // Historical opening-batter lookup based on first active delivery.
       if (
-        normalizedSql.includes("JOIN innings_events e") &&
-        normalizedSql.includes("start_innings")
+        normalizedSql.includes("WITH first_active_delivery") &&
+        normalizedSql.includes("JOIN deliveries d")
       ) {
         return {
-          rows: previousOpenings,
-          rowCount: previousOpenings.length,
+          rows: previousOpeners,
+          rowCount: previousOpeners.length,
+        };
+      }
+
+      // Save the selected match overs before the first innings exists.
+      if (normalizedSql.startsWith("UPDATE matches AS m")) {
+        return {
+          rows: [{ overs_per_innings: params[1] }],
+          rowCount: 1,
         };
       }
 
@@ -465,6 +474,7 @@ const createInningsMock = ({
                 tournament_id: tournamentId,
                 match_number: matchNumber,
                 match_type: matchType,
+                match_stage: matchStage,
                 status: matchStatus,
                 batting_first_team_id: null,
                 overs_per_innings: oversPerInnings,
@@ -521,7 +531,7 @@ test("starts a regular first innings and records its initial state", async () =>
   assert.equal(result.state.currentBowlerId, "player-3");
   assert.equal(result.state.nextBattingPosition, 3);
   assert.equal(result.state.lastEventNumber, 1);
-  assert.equal(result.oversLimit, 20);
+  assert.equal(result.oversLimit, 4);
 
   assert.ok(
     queries.some((query) =>
@@ -563,7 +573,7 @@ test("starts a Super Over with a one-over limit", async () => {
 test("allows any valid opening pair in a team's first league match", async () => {
   createInningsMock({
     matchNumber: 1,
-    previousOpenings: [],
+    previousOpeners: [],
   });
 
   const result = await startInnings(validInnings());
@@ -573,12 +583,9 @@ test("allows any valid opening pair in a team's first league match", async () =>
 
 test("rejects a repeated opening pair even when the order is reversed", async () => {
   createInningsMock({
-    previousOpenings: [
-      {
-        match_number: 1,
-        striker_id: "player-1",
-        non_striker_id: "player-2",
-      },
+    previousOpeners: [
+      { player_id: "player-1" },
+      { player_id: "player-2" },
     ],
   });
 
@@ -588,34 +595,28 @@ test("rejects a repeated opening pair even when the order is reversed", async ()
       strikerId: "player-2",
       nonStrikerId: "player-1",
     }),
-    /This opening pair has already opened in an earlier league match/
+    /At least one opening batter must be making their first League Stage opening appearance/
   );
 });
 
 test("rejects both openers returning from the previous league match", async () => {
   createInningsMock({
-    previousOpenings: [
-      {
-        match_number: 1,
-        striker_id: "player-1",
-        non_striker_id: "player-2",
-      },
+    previousOpeners: [
+      { player_id: "player-1" },
+      { player_id: "player-2" },
     ],
   });
 
   await assert.rejects(
     startInnings(validInnings()),
-    /This opening pair has already opened in an earlier league match/  );
+    /At least one opening batter must be making their first League Stage opening appearance/  );
 });
 
 test("allows one returning opener with a new partner", async () => {
   createInningsMock({
-    previousOpenings: [
-      {
-        match_number: 1,
-        striker_id: "player-1",
-        non_striker_id: "player-2",
-      },
+    previousOpeners: [
+      { player_id: "player-1" },
+      { player_id: "player-2" },
     ],
     players: [
       { team_id: "team-1", player_id: "player-1" },
@@ -636,12 +637,10 @@ test("allows one returning opener with a new partner", async () => {
 test("does not enforce opening-pair history in semi-finals", async () => {
   createInningsMock({
     matchType: "semi_final",
-    previousOpenings: [
-      {
-        match_number: 1,
-        striker_id: "player-1",
-        non_striker_id: "player-2",
-      },
+    matchStage: "Semi Final",
+    previousOpeners: [
+      { player_id: "player-1" },
+      { player_id: "player-2" },
     ],
   });
 
@@ -653,12 +652,10 @@ test("does not enforce opening-pair history in semi-finals", async () => {
 test("does not enforce opening-pair history in finals", async () => {
   createInningsMock({
     matchType: "final",
-    previousOpenings: [
-      {
-        match_number: 1,
-        striker_id: "player-1",
-        non_striker_id: "player-2",
-      },
+    matchStage: "Final",
+    previousOpeners: [
+      { player_id: "player-1" },
+      { player_id: "player-2" },
     ],
   });
 
@@ -671,14 +668,14 @@ test("scopes opening-pair history to the same tournament, batting team, and earl
   const { queries } = createInningsMock({
     tournamentId: "tournament-7",
     matchNumber: 5,
-    previousOpenings: [],
+    previousOpeners: [],
   });
 
   await startInnings(validInnings());
 
   const historyQuery = queries.find((query) =>
-    query.sql.includes("JOIN innings_events e") &&
-    query.sql.includes("start_innings")
+    query.sql.includes("WITH first_active_delivery") &&
+    query.sql.includes("JOIN deliveries d")
   );
 
   assert.ok(historyQuery, "opening history query should run");
@@ -689,8 +686,9 @@ test("scopes opening-pair history to the same tournament, batting team, and earl
     5,
   ]);
 
-  assert.match(historyQuery.sql, /m\.match_type = 'league'/);
-  assert.match(historyQuery.sql, /m\.match_number < \$3/);
+  assert.match(historyQuery.sql, /prior_match\.match_type = 'league'/);
+  assert.match(historyQuery.sql, /prior_match\.match_stage = 'League Stage'/);
+  assert.match(historyQuery.sql, /prior_match\.match_number < \$3/);
   assert.match(historyQuery.sql, /i\.batting_team_id = \$2/);
 });
 

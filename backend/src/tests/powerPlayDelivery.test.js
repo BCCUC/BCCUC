@@ -70,6 +70,13 @@ const setupMock = ({
         return { rows: [], rowCount: 0 };
       }
 
+      if (normalizedSql.includes("SELECT bowler_id FROM deliveries")) {
+        return {
+          rows: [{ bowler_id: "player-4" }],
+          rowCount: 1,
+        };
+      }
+
       if (normalizedSql.includes("FROM innings i")) {
         return {
           rows: [state],

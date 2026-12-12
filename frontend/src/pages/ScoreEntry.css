@@ -1540,3 +1540,109 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Participation eligibility dialogs and notices */
+.score-participation-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 12, 25, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+.score-participation-modal {
+  width: min(100%, 520px);
+  display: grid;
+  gap: 16px;
+  padding: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  background: #101b32;
+  color: #f6f7f4;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4);
+}
+
+.score-participation-modal h3 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.score-participation-modal p {
+  margin: 0;
+  color: rgba(246, 247, 244, 0.78);
+  line-height: 1.55;
+}
+
+.score-participation-modal label {
+  display: grid;
+  gap: 8px;
+  color: #f6f7f4;
+  font-weight: 600;
+}
+
+.score-participation-modal select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: #182744;
+  color: #f6f7f4;
+  font: inherit;
+}
+
+.score-participation-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.score-participation-actions button {
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.score-participation-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.score-participation-actions .score-button-secondary {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: transparent;
+  color: #f6f7f4;
+}
+
+.score-participation-actions .score-button-primary {
+  background: #e63946;
+  color: white;
+}
+
+.score-participation-error {
+  color: #ffb4b4 !important;
+}
+
+@media (max-width: 560px) {
+  .score-participation-backdrop {
+    padding: 12px;
+  }
+
+  .score-participation-modal {
+    padding: 20px;
+  }
+
+  .score-participation-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}

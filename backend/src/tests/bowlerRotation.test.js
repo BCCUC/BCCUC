@@ -55,6 +55,7 @@ const createRuleInput = (overrides = {}) => ({
   tournamentId: "tournament-1",
   matchNumber: 4,
   matchType: "league",
+  matchStage: "League Stage",
   inningsType: "regular",
   oversPerInnings: 4,
   bowlingTeamId: "team-2",
@@ -74,7 +75,7 @@ test("rejects a previously used bowler in over four when no new bowler has bowle
       client,
       createRuleInput()
     ),
-    /A new bowler who has never bowled in an earlier league match must bowl the fourth over/
+    /A bowler who has never completed an over in an earlier League Stage match must bowl the fourth over/
   );
 
   assert.equal(client.calls.length, 2);
@@ -193,7 +194,11 @@ test("checks earlier bowlers using the same tournament, bowling team, and earlie
     4,
   ]);
 
-  assert.deepEqual(client.calls[1].params, ["innings-4"]);
+  assert.deepEqual(client.calls[1].params, ["innings-4", 3]);
+  assert.match(client.calls[0].sql, /HAVING COUNT\(\*\) FILTER/);
+  assert.match(client.calls[0].sql, /d\.is_legal_delivery IS TRUE/);
+  assert.match(client.calls[1].sql, /HAVING COUNT\(\*\) FILTER/);
+  assert.match(client.calls[1].sql, /d\.is_legal_delivery IS TRUE/);
 });
 
 test("does not apply the rule to non-regular innings", async () => {

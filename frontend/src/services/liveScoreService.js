@@ -96,6 +96,15 @@ export async function getInningsDeliveries(inningsId) {
   return response.data
 }
 
+// Fetch opening-batter participation for a match and batting team.
+export async function getOpeningBatterEligibility(matchId, battingTeamId) {
+  const response = await apiRequest(
+    `/scores/matches/${encodeURIComponent(matchId)}/opening-batter-eligibility?battingTeamId=${encodeURIComponent(battingTeamId)}`
+  )
+
+  return response.data
+}
+
 // Fetch eligible bowlers for the current innings.
 export async function getBowlerEligibility(inningsId) {
   const response = await apiRequest(
