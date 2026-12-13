@@ -1,4 +1,3 @@
-
 .team-details-page {
   min-height: 100vh;
   background: #050725;
@@ -110,4 +109,191 @@
   .team-details-hero {
     min-height: 300px;
   }
+}
+
+/* Captain profile */
+.team-captain-image,
+.team-captain-initials {
+  width: 76px;
+  height: 76px;
+  margin-top: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.team-captain-initials {
+  display: grid;
+  place-items: center;
+  background: rgba(229, 189, 92, 0.15);
+  border: 1px solid rgba(229, 189, 92, 0.5);
+  color: #e5bd5c;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.team-info-card > p {
+  margin-bottom: 0;
+}
+
+/* Playing squad */
+.team-squad-section {
+  margin-top: 42px;
+}
+
+.team-squad-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 22px;
+}
+
+.team-squad-heading > div > span,
+.team-squad-heading > span {
+  color: #e5bd5c;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.team-squad-heading h2 {
+  margin: 8px 0 0;
+  font-size: clamp(23px, 3vw, 30px);
+}
+
+.team-squad-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.team-player-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+  padding: 17px;
+  color: #fff;
+  text-decoration: none;
+  background: #101a3c;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.team-player-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(229, 189, 92, 0.55);
+}
+
+.team-player-avatar {
+  flex: 0 0 58px;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgba(229, 189, 92, 0.14);
+  color: #e5bd5c;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.team-player-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.team-player-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-player-number {
+  color: #e5bd5c;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.team-player-info h3 {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+.team-player-info p {
+  margin: 0;
+  color: #aebbd4;
+  font-size: 13px;
+}
+
+.team-player-arrow {
+  color: #e5bd5c;
+  font-size: 20px;
+}
+
+.team-squad-empty {
+  padding: 35px 20px;
+  text-align: center;
+  background: #101a3c;
+  border-radius: 12px;
+}
+
+.team-squad-empty p {
+  color: #aebbd4;
+}
+
+.team-not-found button {
+  margin: 15px 0;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 7px;
+  background: #e5bd5c;
+  color: #080d29;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .team-squad-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .team-squad-heading {
+    align-items: flex-start;
+  }
+
+  .team-player-card {
+    padding: 13px;
+  }
+}
+
+/* Registered player status badge */
+.team-registered-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 5px 0 8px;
+  padding: 5px 10px;
+  border: 1px solid rgba(22, 163, 74, 0.22);
+  border-radius: 20px;
+  background: rgba(22, 163, 74, 0.09);
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  line-height: 1;
+}
+
+.team-registered-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
 }
