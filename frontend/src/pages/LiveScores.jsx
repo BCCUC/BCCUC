@@ -88,7 +88,7 @@ function normalizeFixture(match) {
     venue: match.venue || 'Venue to be announced',
     team1,
     team2,
-       result:
+    result:
       match.winner_team_name && match.result_description
         ? `${match.winner_team_name} won by ${match.result_description}`
         : match.result_description ||
@@ -121,7 +121,7 @@ function normalizeLiveMatch(match) {
     },
   ]
 
-  const normalized = {
+  return {
     id: match.match_id,
     status: 'live',
     format: match.match_format || 'Cricket',
@@ -168,8 +168,55 @@ function normalizeLiveMatch(match) {
     bowlers: [],
     scorecard: null,
   }
+}
 
-  return normalized
+function getDismissalText(player) {
+  const type = player?.dismissal_type
+
+  if (!type) return 'Not out'
+
+  const bowler =
+    player.dismissed_by_name ||
+    player.bowler_name
+
+  const fielder = player.fielder_name
+
+  switch (type) {
+    case 'bowled':
+      return `b ${bowler || '—'}`
+
+    case 'caught':
+      return `c ${fielder || '—'} b ${bowler || '—'}`
+
+    case 'lbw':
+      return `lbw b ${bowler || '—'}`
+
+    case 'run_out':
+      return fielder
+        ? `run out (${fielder})`
+        : 'run out'
+
+    case 'stumped':
+      return `st ${fielder || '—'} b ${bowler || '—'}`
+
+    case 'hit_wicket':
+      return `hit wicket b ${bowler || '—'}`
+
+    case 'retired_out':
+      return 'retired out'
+
+    case 'obstructing_field':
+      return 'obstructing the field'
+
+    case 'hit_ball_twice':
+      return 'hit the ball twice'
+
+    case 'timed_out':
+      return 'timed out'
+
+    default:
+      return type.replaceAll('_', ' ')
+  }
 }
 
 const filters = [
@@ -221,7 +268,6 @@ function LiveScoreboard({ match }) {
   return (
     <div className="ls-scoreboard-wrap">
       <div className="ls-scoreboard">
-
         <div className="ls-scoreboard-header">
           <span>BCCUC CRICKET</span>
           <span className="ls-board-live">
@@ -262,7 +308,6 @@ function LiveScoreboard({ match }) {
         </div>
 
         <div className="ls-board-details">
-
           <div className="ls-board-detail">
             <span className="ls-board-heading">FOR</span>
             <div>
@@ -285,11 +330,9 @@ function LiveScoreboard({ match }) {
             <span className="ls-board-heading">TARGET</span>
             <ScoreDigits value={match.target || '--'} />
           </div>
-
         </div>
 
         <div className="ls-board-player-details">
-
           <div>
             <span className="ls-board-heading">LAST MAN / BATTER</span>
             <strong>
@@ -307,7 +350,6 @@ function LiveScoreboard({ match }) {
                 : 'Details unavailable'}
             </strong>
           </div>
-
         </div>
 
         <div className="ls-board-footer">
@@ -318,7 +360,6 @@ function LiveScoreboard({ match }) {
         <div className="ls-board-match-summary">
           {match.result}
         </div>
-
       </div>
     </div>
   )
@@ -411,13 +452,57 @@ function MatchCard({ match, onViewDetails }) {
   )
 }
 
+function FallOfWickets({ wickets }) {
+  if (!wickets?.length) return null
+
+  return (
+    <div className="ls-fall-of-wickets">
+      <h4>Fall of wickets</h4>
+
+      <div className="ls-fow-list">
+        {wickets.map((wicket) => (
+          <div
+            className="ls-fow-item"
+            key={`${wicket.wicket_number}-${wicket.player_id}`}
+          >
+            <div className="ls-fow-wicket">
+              <strong>
+                {wicket.wicket_number}-{wicket.team_score}
+              </strong>
+
+              <span>
+                {wicket.display_name || wicket.full_name}
+              </span>
+            </div>
+
+            <div className="ls-fow-details">
+              <span>
+                Over {wicket.over_number}.{wicket.ball_in_over}
+              </span>
+
+              <span>
+                {getDismissalText({
+                  dismissal_type: wicket.dismissal_type,
+                  dismissed_by_name: wicket.bowler_name,
+                  bowler_name: wicket.bowler_name,
+                  fielder_name: wicket.fielder_name,
+                })}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function MatchDetails({ match, onClose }) {
   if (!match) return null
 
   const isLive = match.status === 'live'
   const isUpcoming = match.status === 'upcoming'
 
-    const playerOfMatch = match.scorecard?.playerOfMatch
+  const playerOfMatch = match.scorecard?.playerOfMatch
 
   const playerOfMatchBatting = match.scorecard?.innings
     ?.flatMap((innings) => innings.batting || [])
@@ -493,7 +578,7 @@ function MatchDetails({ match, onClose }) {
               <strong>{match.result}</strong>
             </div>
 
-                        {match.scorecardLoading && (
+            {match.scorecardLoading && (
               <div className="ls-detail-message">
                 <h3>Loading scorecard...</h3>
                 <p>Fetching the latest match statistics.</p>
@@ -522,11 +607,13 @@ function MatchDetails({ match, onClose }) {
                 </p>
 
                 <h4>Batting</h4>
+
                 <div className="ls-detail-table-wrap">
                   <table className="ls-detail-table">
                     <thead>
                       <tr>
                         <th>Player</th>
+                        <th>Dismissal</th>
                         <th>R</th>
                         <th>B</th>
                         <th>4s</th>
@@ -534,10 +621,16 @@ function MatchDetails({ match, onClose }) {
                         <th>SR</th>
                       </tr>
                     </thead>
+
                     <tbody>
                       {innings.batting.map((player) => (
                         <tr key={player.player_id}>
-                          <td>{player.display_name || player.full_name}</td>
+                          <td>
+                            {player.display_name || player.full_name}
+                          </td>
+                          <td className="ls-dismissal-cell">
+                            {getDismissalText(player)}
+                          </td>
                           <td>{player.runs_scored}</td>
                           <td>{player.balls_faced}</td>
                           <td>{player.fours}</td>
@@ -549,7 +642,10 @@ function MatchDetails({ match, onClose }) {
                   </table>
                 </div>
 
+                <FallOfWickets wickets={innings.fallOfWickets} />
+
                 <h4>Bowling</h4>
+
                 <div className="ls-detail-table-wrap">
                   <table className="ls-detail-table">
                     <thead>
@@ -561,10 +657,13 @@ function MatchDetails({ match, onClose }) {
                         <th>Economy</th>
                       </tr>
                     </thead>
+
                     <tbody>
                       {innings.bowling.map((player) => (
                         <tr key={player.player_id}>
-                          <td>{player.display_name || player.full_name}</td>
+                          <td>
+                            {player.display_name || player.full_name}
+                          </td>
                           <td>{player.overs}</td>
                           <td>{player.runs_conceded}</td>
                           <td>{player.wickets_taken}</td>
@@ -587,7 +686,7 @@ function MatchDetails({ match, onClose }) {
           </>
         )}
 
-                 {playerOfMatch && (
+        {playerOfMatch && (
           <div className="ls-detail-result">
             PLAYER OF THE MATCH
             <strong>
@@ -631,7 +730,7 @@ function LiveScores() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-    const handleViewDetails = async (match) => {
+  const handleViewDetails = async (match) => {
     setSelectedMatch({
       ...match,
       scorecard: null,
@@ -738,54 +837,47 @@ function LiveScores() {
       <Navbar />
 
       <main>
-        
-<section className="ls-hero">
-  <div className="ls-hero-glow" />
+        <section className="ls-hero">
+          <div className="ls-hero-glow" />
 
-  <div className="ls-container ls-hero-content">
+          <div className="ls-container ls-hero-content">
+            <div className="ls-hero-copy">
+              <span className="ls-kicker">
+                BCCUC MATCH CENTRE
+              </span>
 
-    <div className="ls-hero-copy">
+              <h1>
+                Every match.
+                <br />
+                <span>Every moment.</span>
+              </h1>
 
-      <span className="ls-kicker">
-        BCCUC MATCH CENTRE
-      </span>
+              <p>
+                Follow the action, track match scores and stay connected
+                with every game in the BCCUC cricket community.
+              </p>
 
-      <h1>
-        Every match.
-        <br />
-        <span>Every moment.</span>
-      </h1>
+              <div className="ls-hero-stats">
+                <div>
+                  <strong>{liveCount}</strong>
+                  <span>Live matches</span>
+                </div>
 
-      <p>
-        Follow the action, track match scores and stay connected
-        with every game in the BCCUC cricket community.
-      </p>
+                <div>
+                  <strong>{upcomingCount}</strong>
+                  <span>Upcoming</span>
+                </div>
 
-      <div className="ls-hero-stats">
+                <div>
+                  <strong>{completedCount}</strong>
+                  <span>Completed</span>
+                </div>
+              </div>
+            </div>
 
-        <div>
-          <strong>{liveCount}</strong>
-          <span>Live matches</span>
-        </div>
-
-        <div>
-          <strong>{upcomingCount}</strong>
-          <span>Upcoming</span>
-        </div>
-
-        <div>
-          <strong>{completedCount}</strong>
-          <span>Completed</span>
-        </div>
-
-      </div>
-
-    </div>
-
-    <LiveScoreboard match={liveMatch} />
-
-  </div>
-</section>
+            <LiveScoreboard match={liveMatch} />
+          </div>
+        </section>
 
         <section className="ls-container ls-content">
           <div className="ls-section-heading">
@@ -797,7 +889,7 @@ function LiveScores() {
               </p>
             </div>
 
-                       <span className={`ls-data-label ${error ? 'ls-data-error' : ''}`}>
+            <span className={`ls-data-label ${error ? 'ls-data-error' : ''}`}>
               <span />
               {loading
                 ? 'Loading match data'
