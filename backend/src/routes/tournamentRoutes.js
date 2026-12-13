@@ -4,6 +4,7 @@ const {
   getPublicTournaments,
   getPublicTournamentDetails,
   getPublicTournamentStandings,
+  getPublicTournamentRankings,
 } = require("../controllers/tournamentController");
 
 const router = express.Router();
@@ -16,6 +17,9 @@ router.get(
 
 // Public tournament directory
 router.get("/", getPublicTournaments);
+
+// Public tournament player rankings
+router.get("/rankings", getPublicTournamentRankings);
 
 // Public tournament details and fixtures
 router.get("/:tournamentId", getPublicTournamentDetails);
