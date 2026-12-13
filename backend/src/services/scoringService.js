@@ -302,12 +302,8 @@ const finalizeRegularMatchResult = async (
   client,
   { matchId, inningsNumber, actorMemberId, actorLabel }
 ) => {
-  // The first innings cannot determine the match result.
-  if (Number(inningsNumber) !== 2) {
-    return null;
-  }
+  if (Number(inningsNumber) !== 2) return null;
 
-  // Read both regular innings after the latest scoring update.
   const inningsResult = await client.query(
     `
       SELECT
@@ -329,7 +325,6 @@ const finalizeRegularMatchResult = async (
   const firstInnings = inningsResult.rows.find(
     (row) => Number(row.innings_number) === 1
   );
-
   const secondInnings = inningsResult.rows.find(
     (row) => Number(row.innings_number) === 2
   );
@@ -347,7 +342,6 @@ const finalizeRegularMatchResult = async (
   const secondRuns = Number(secondInnings.total_runs);
   const secondWickets = Number(secondInnings.wickets);
 
-  // Preserve the previous result so a later undo can restore it.
   const previousResultQuery = await client.query(
     `
       SELECT
@@ -372,47 +366,36 @@ const finalizeRegularMatchResult = async (
 
   const previousMatchState = previousResultQuery.rows[0];
 
-  let winnerTeamId = null;
-  let resultType = "win";
+  let winnerTeamId;
+  const resultType = "win";
   const resultMethod = "regular";
-  let resultDescription = "";
+  let resultDescription;
 
   if (secondRuns > firstRuns) {
     winnerTeamId = secondInnings.batting_team_id;
-    resultDescription =
-      `${secondWickets < 10 ? 10 - secondWickets : 0} wickets`;
+    resultDescription = `${secondWickets < 10 ? 10 - secondWickets : 0} wickets`;
   } else {
-    // The first batting team wins when scores are level
-    // or when the chasing team scores fewer runs.
     winnerTeamId = firstInnings.batting_team_id;
     resultDescription = `${firstRuns - secondRuns} runs`;
   }
 
-  const matchStatus = "completed";
-  const completed = true;
-
-
+  // The result is known, but the match must remain in_progress
+  // until the Player of the Match award is saved.
   const updatedMatchQuery = await client.query(
     `
       UPDATE matches
       SET
-        status = $2,
-        winner_team_id = $3,
-        result_type = $4,
-        result_method = $5,
-        result_description = $6,
+        status = 'in_progress',
+        winner_team_id = $2,
+        result_type = $3,
+        result_method = $4,
+        result_description = $5,
         result_explanation = NULL,
-        result_declared_at = CASE
-          WHEN $7 THEN NOW()
-          ELSE NULL
-        END,
-        completed_at = CASE
-          WHEN $7 THEN NOW()
-          ELSE NULL
-        END,
+        result_declared_at = NOW(),
+        completed_at = NULL,
         updated_at = NOW()
       WHERE id = $1
-        RETURNING
+      RETURNING
         status,
         winner_team_id,
         result_type,
@@ -424,12 +407,10 @@ const finalizeRegularMatchResult = async (
     `,
     [
       matchId,
-      matchStatus,
       winnerTeamId,
       resultType,
       resultMethod,
       resultDescription,
-      completed,
     ]
   );
 
@@ -446,15 +427,14 @@ const finalizeRegularMatchResult = async (
         new_data
       )
       VALUES (
-        $1, $2, $3, $4,
-        'match', $5, $6::jsonb, $7::jsonb
+        $1, $2, $3, 'declare_result',
+        'match', $4, $5::jsonb, $6::jsonb
       )
     `,
     [
       matchId,
       actorMemberId,
       actorLabel,
-      completed ? "complete_match" : "declare_result",
       matchId,
       JSON.stringify(previousMatchState),
       JSON.stringify(updatedMatchQuery.rows[0]),
@@ -462,7 +442,8 @@ const finalizeRegularMatchResult = async (
   );
 
   return {
-    completed,
+    completed: false,
+    awaitingPlayerOfMatch: true,
     tied: false,
     winnerTeamId,
     resultType,
@@ -2123,10 +2104,7 @@ const selectPlayerOfMatch = async ({
   validateId(playerId, "Player ID");
   validateId(actorMemberId, "Actor member ID");
 
-  if (
-    selectionNotes !== null &&
-    typeof selectionNotes !== "string"
-  ) {
+  if (selectionNotes !== null && typeof selectionNotes !== "string") {
     throw new Error("Selection notes must be text.");
   }
 
@@ -2139,7 +2117,7 @@ const selectPlayerOfMatch = async ({
   return withTransaction(async (client) => {
     const matchResult = await client.query(
       `
-        SELECT id, status
+        SELECT id, status, winner_team_id
         FROM matches
         WHERE id = $1
         FOR UPDATE
@@ -2151,10 +2129,43 @@ const selectPlayerOfMatch = async ({
       throw new Error("Match was not found.");
     }
 
-    if (matchResult.rows[0].status !== "completed") {
+    const match = matchResult.rows[0];
+    const matchStatusBefore = match.status;
+
+    if (!["in_progress", "completed"].includes(matchStatusBefore)) {
       throw new Error(
-        "Player of the Match can only be selected after the match is completed."
+        "Player of the Match can only be selected after both innings are completed."
       );
+    }
+
+    // First declaration: ensure both regular innings have finished
+    // and that the match result has already been calculated.
+    if (matchStatusBefore === "in_progress") {
+      const inningsCheck = await client.query(
+        `
+          SELECT
+            COUNT(*)::int AS total_innings,
+            COUNT(*) FILTER (WHERE is_completed = TRUE)::int
+              AS completed_innings
+          FROM innings
+          WHERE match_id = $1
+            AND innings_type = 'regular'
+        `,
+        [matchId]
+      );
+
+      const totalInnings = Number(inningsCheck.rows[0].total_innings);
+      const completedInnings = Number(inningsCheck.rows[0].completed_innings);
+
+      if (
+        totalInnings !== 2 ||
+        completedInnings !== 2 ||
+        !match.winner_team_id
+      ) {
+        throw new Error(
+          "Both innings must be completed and the match result calculated before selecting Player of the Match."
+        );
+      }
     }
 
     const eligiblePlayerResult = await client.query(
@@ -2207,13 +2218,11 @@ const selectPlayerOfMatch = async ({
           selected_at
         )
         VALUES ($1, 'player_of_match', $2, $3, NOW())
-
         ON CONFLICT (match_id, award_type)
         DO UPDATE SET
           player_id = EXCLUDED.player_id,
           selection_notes = EXCLUDED.selection_notes,
           selected_at = NOW()
-
         RETURNING
           id,
           match_id,
@@ -2227,6 +2236,60 @@ const selectPlayerOfMatch = async ({
 
     const savedAward = savedAwardResult.rows[0];
     const selectedPlayer = eligiblePlayerResult.rows[0];
+
+    // Award save and match completion are in the same transaction.
+    // If any statement fails, neither change is committed.
+    let finalMatchStatus = matchStatusBefore;
+
+    if (matchStatusBefore === "in_progress") {
+      const completedMatchResult = await client.query(
+        `
+          UPDATE matches
+          SET
+            status = 'completed',
+            completed_at = NOW(),
+            result_declared_at = COALESCE(result_declared_at, NOW()),
+            updated_at = NOW()
+          WHERE id = $1
+          RETURNING status
+        `,
+        [matchId]
+      );
+
+      finalMatchStatus = completedMatchResult.rows[0].status;
+
+      await client.query(
+        `
+          INSERT INTO score_audit_logs (
+            match_id,
+            actor_member_id,
+            actor_label,
+            action,
+            entity_type,
+            entity_id,
+            old_data,
+            new_data,
+            reason
+          )
+          VALUES (
+            $1, $2, $3, 'complete_match',
+            'match', $4, $5::jsonb, $6::jsonb, $7
+          )
+        `,
+        [
+          matchId,
+          actorMemberId,
+          actorLabel,
+          matchId,
+          JSON.stringify({ status: matchStatusBefore }),
+          JSON.stringify({
+            status: finalMatchStatus,
+            playerOfMatchId: playerId,
+          }),
+          "Player of the Match declared.",
+        ]
+      );
+    }
 
     await client.query(
       `
@@ -2242,15 +2305,8 @@ const selectPlayerOfMatch = async ({
           reason
         )
         VALUES (
-          $1,
-          $2,
-          $3,
-          'select_award',
-          'match_award',
-          $4,
-          $5::jsonb,
-          $6::jsonb,
-          $7
+          $1, $2, $3, 'select_award',
+          'match_award', $4, $5::jsonb, $6::jsonb, $7
         )
       `,
       [
@@ -2262,6 +2318,7 @@ const selectPlayerOfMatch = async ({
         JSON.stringify({
           ...savedAward,
           player: selectedPlayer,
+          matchStatus: finalMatchStatus,
         }),
         notes,
       ]
@@ -2270,6 +2327,7 @@ const selectPlayerOfMatch = async ({
     return {
       ...savedAward,
       player: selectedPlayer,
+      matchStatus: finalMatchStatus,
     };
   });
 };
@@ -4605,34 +4663,45 @@ WHERE d.innings_id = $1
 
         // Restore the previous match result when this event calculated one.
     if (previousMatchState) {
-      await client.query(
-        `
-          UPDATE matches
-          SET
-            status = $2,
-            winner_team_id = $3,
-            result_type = $4,
-            result_method = $5,
-            result_description = $6,
-            result_explanation = $7,
-            result_declared_at = $8,
-            completed_at = $9,
-            updated_at = NOW()
-          WHERE id = $1
-        `,
-        [
-          current.match_id,
-          previousMatchState.status,
-          previousMatchState.winner_team_id,
-          previousMatchState.result_type,
-          previousMatchState.result_method,
-          previousMatchState.result_description,
-          previousMatchState.result_explanation,
-          previousMatchState.result_declared_at,
-          previousMatchState.completed_at,
-        ]
-      );
-    }
+  // Undoing the event that produced the result also removes
+  // the POTM award and reopens the match.
+  await client.query(
+    `
+      DELETE FROM match_awards
+      WHERE match_id = $1
+        AND award_type = 'player_of_match'
+    `,
+    [current.match_id]
+  );
+
+  await client.query(
+    `
+      UPDATE matches
+      SET
+        status = $2,
+        winner_team_id = $3,
+        result_type = $4,
+        result_method = $5,
+        result_description = $6,
+        result_explanation = $7,
+        result_declared_at = $8,
+        completed_at = $9,
+        updated_at = NOW()
+      WHERE id = $1
+    `,
+    [
+      current.match_id,
+      previousMatchState.status,
+      previousMatchState.winner_team_id,
+      previousMatchState.result_type,
+      previousMatchState.result_method,
+      previousMatchState.result_description,
+      previousMatchState.result_explanation,
+      previousMatchState.result_declared_at,
+      previousMatchState.completed_at,
+    ]
+  );
+}
 
     // Restore the exact state saved before the original event.
     await client.query(
@@ -5163,30 +5232,30 @@ const redoLastEvent = async ({
     const matchResult = eventPayload.matchResult;
 
     if (matchResult?.previousMatchState) {
-      await client.query(
-        `
-          UPDATE matches
-          SET
-            status = 'completed',
-            winner_team_id = $2,
-            result_type = $3,
-            result_method = $4,
-            result_description = $5,
-            result_explanation = NULL,
-            result_declared_at = NOW(),
-            completed_at = NOW(),
-            updated_at = NOW()
-          WHERE id = $1
-        `,
-        [
-          current.match_id,
-          matchResult.winnerTeamId,
-          matchResult.resultType,
-          matchResult.resultMethod,
-          matchResult.resultDescription,
-        ]
-      );
-    }
+  await client.query(
+    `
+      UPDATE matches
+      SET
+        status = 'in_progress',
+        winner_team_id = $2,
+        result_type = $3,
+        result_method = $4,
+        result_description = $5,
+        result_explanation = NULL,
+        result_declared_at = NOW(),
+        completed_at = NULL,
+        updated_at = NOW()
+      WHERE id = $1
+    `,
+    [
+      current.match_id,
+      matchResult.winnerTeamId,
+      matchResult.resultType,
+      matchResult.resultMethod,
+      matchResult.resultDescription,
+    ]
+  );
+}
 
     // Restore the exact state after the original event.
     await client.query(
