@@ -2,7 +2,7 @@
 /* =========================================
    BCCUC PLAYER STATISTICS
 ========================================= */
-
+                                       
 .ps-page {
   --ps-navy: var(--bccuc-night, #0a1530);
   --ps-navy-2: var(--bccuc-night-2, #13224a);
@@ -1151,4 +1151,4 @@
     animation: none !important;
     transition: none !important;
   }
-}
+}                

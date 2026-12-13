@@ -1,116 +1,177 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import Navbar from '../components/Navbar'
-import Footer from '../components/Footer'
-import { getPlayers } from '../services/playerService'
-import './Players.css'
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
+import { getPlayers } from '../services/playerService';
+import './Players.css';
 
 function Players() {
-  const [players, setPlayers] = useState([])
-  const [search, setSearch] = useState('')
-  const [sortBy, setSortBy] = useState('az')
-  const [showFilters, setShowFilters] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [retryCount, setRetryCount] = useState(0)
-  const [error, setError] = useState('')
-  const [loadMoreError, setLoadMoreError] = useState('')
-  const [page, setPage] = useState(1)
-  const [totalPlayers, setTotalPlayers] = useState(0)
+  const [players, setPlayers] = useState([]);
+  const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('az');
 
-    useEffect(() => {
-    let isActive = true
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+
+  const [error, setError] = useState('');
+  const [loadMoreError, setLoadMoreError] = useState('');
+
+  const [page, setPage] = useState(1);
+  const [totalPlayers, setTotalPlayers] = useState(0);
+
+  const getPlayerName = (player) =>
+    player.full_name ||
+    player.display_name ||
+    player.name ||
+    player.fullName ||
+    'Unknown Player';
+
+  const getTeamName = (player) =>
+    typeof player.team === 'object'
+      ? player.team?.name || player.team_name || 'Team'
+      : player.team || player.team_name || 'Team';
+
+  const getInitials = (name) =>
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase();
+
+  // FETCH PLAYERS FROM BACKEND
+  useEffect(() => {
+    let isActive = true;
 
     const loadPlayers = async () => {
-      setLoading(true)
-      setError('')
-      setPlayers([])
-      setPage(1)
-      setTotalPlayers(0)
+      setLoading(true);
+      setError('');
+      setLoadMoreError('');
+      setPlayers([]);
+      setPage(1);
+      setTotalPlayers(0);
 
       try {
         const result = await getPlayers({
           search: search.trim(),
           page: 1,
           limit: 20,
-        })
+        });
 
         if (isActive) {
-          setPlayers(result.data || [])
-          setTotalPlayers(result.pagination?.total || 0)
+          setPlayers(result.data || []);
+          setTotalPlayers(result.pagination?.total || 0);
         }
       } catch (err) {
         if (isActive) {
-          setError(err.message || 'Unable to load players.')
+          setError(err.message || 'Unable to load players.');
         }
       } finally {
         if (isActive) {
-          setLoading(false)
+          setLoading(false);
         }
       }
-    }
+    };
 
-    loadPlayers()
+    loadPlayers();
 
     return () => {
-      isActive = false
-    }
-  }, [search, retryCount])
+      isActive = false;
+    };
+  }, [search, retryCount]);
 
-    const loadMorePlayers = async () => {
-    if (loadingMore || players.length >= totalPlayers) return
+  // LOAD MORE PLAYERS
+  const loadMorePlayers = async () => {
+    if (loadingMore || players.length >= totalPlayers) return;
 
-    const nextPage = page + 1
+    const nextPage = page + 1;
 
-    setLoadingMore(true)
-    setLoadMoreError('')
+    setLoadingMore(true);
+    setLoadMoreError('');
 
     try {
       const result = await getPlayers({
         search: search.trim(),
         page: nextPage,
         limit: 20,
-      })
+      });
 
       setPlayers((currentPlayers) => [
         ...currentPlayers,
         ...(result.data || []),
-      ])
+      ]);
 
-      setPage(nextPage)
+      setPage(nextPage);
     } catch (err) {
       setLoadMoreError(
-        err.message || 'Unable to load more players.',
-      )
+        err.message || 'Unable to load more players.'
+      );
     } finally {
-      setLoadingMore(false)
+      setLoadingMore(false);
     }
-  }
+  };
 
+  // SEARCH AND SORT
   const filteredPlayers = useMemo(() => {
     return [...players].sort((a, b) => {
-      const nameA = a.full_name || a.display_name || ''
-      const nameB = b.full_name || b.display_name || ''
+      const nameA = getPlayerName(a);
+      const nameB = getPlayerName(b);
 
-      if (sortBy === 'za') {
-        return nameB.localeCompare(nameA)
+      switch (sortBy) {
+        case 'za':
+          return nameB.localeCompare(nameA);
+
+        case 'runs':
+          return (Number(b.runs) || 0) - (Number(a.runs) || 0);
+
+        case 'wickets':
+          return (Number(b.wickets) || 0) - (Number(a.wickets) || 0);
+
+        case 'matches':
+          return (Number(b.matches) || 0) - (Number(a.matches) || 0);
+
+        case 'az':
+        default:
+          return nameA.localeCompare(nameB);
       }
-
-      return nameA.localeCompare(nameB)
-    })
-  }, [players, sortBy])
+    });
+  }, [players, sortBy]);
 
   return (
-    <div className="pp-page players-page">
-
+    <div className="players-page">
       <Navbar />
 
-      <main>
+      <main className="players-main">
+
+        {/* ANIMATED WHITE BACKGROUND */}
+        <div className="players-ambient-bg" aria-hidden="true">
+          <div className="ambient-glow ambient-glow-one" />
+          <div className="ambient-glow ambient-glow-two" />
+          <div className="ambient-glow ambient-glow-three" />
+
+          <div className="ambient-orbit ambient-orbit-one" />
+          <div className="ambient-orbit ambient-orbit-two" />
+          <div className="ambient-orbit ambient-orbit-three" />
+
+          <div className="ambient-particles">
+            {Array.from({ length: 24 }, (_, i) => (
+              <span
+                key={i}
+                className={`ambient-particle particle-${i % 8}`}
+                style={{ '--particle-index': i }}
+              />
+            ))}
+          </div>
+
+          <div className="ambient-light-line ambient-line-one" />
+          <div className="ambient-light-line ambient-line-two" />
+          <div className="ambient-light-line ambient-line-three" />
+        </div>
 
         {/* HERO SECTION */}
-
         <section className="players-hero">
-
           <div className="players-hero-bg" />
           <div className="players-hero-grid" />
 
@@ -125,130 +186,94 @@ function Players() {
           <div className="players-hero-streak players-streak-two" />
 
           <div className="players-hero-inner">
-
             <span className="players-hero-intro">
-              INTRODUCING OUR PLAYERS
-            </span>
-
-            <span className="players-hero-subtitle">
-              UCPL
+              BCCUC • PLAYER DIRECTORY
             </span>
 
             <h1>PLAYERS</h1>
-
           </div>
-
         </section>
 
-        {/* PLAYER DIRECTORY */}
-
+        {/* PLAYER CONTENT */}
         <section className="pp-container pp-content players-content">
 
-          <div className="players-search-heading">
+          <h2 className="players-search-heading">
+            Search Your Player
+          </h2>
 
-            <span className="pp-kicker">
-              PLAYER DIRECTORY
-            </span>
-
-            <h2>Search Your Player</h2>
-
-          </div>
-
-          {/* SEARCH */}
-
-          <div className="players-search-area">
+          {/* SEARCH AND SORT */}
+          <div className="players-controls">
 
             <div className="players-search">
-
-              <span className="players-search-icon">⌕</span>
+              <span className="players-search-icon" aria-hidden="true">
+                ⌕
+              </span>
 
               <input
-                type="search"
-                placeholder="Search by player name or team..."
+                type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search players"
+                placeholder="Search players or teams..."
+                aria-label="Search players or teams"
               />
 
               {search && (
                 <button
                   type="button"
-                  className="players-clear"
+                  className="players-clear-search"
                   onClick={() => setSearch('')}
                   aria-label="Clear search"
                 >
                   ×
                 </button>
               )}
-
             </div>
 
-            <button
-              type="button"
-              className={`players-filter-btn ${
-                showFilters ? 'active' : ''
-              }`}
-              onClick={() => setShowFilters(!showFilters)}
-              aria-expanded={showFilters}
-            >
-              <span className="players-filter-icon">☷</span>
-              Filter
-              <span className="players-filter-arrow">
-                {showFilters ? '−' : '+'}
-              </span>
-            </button>
+            <div className="players-sort-control">
+              <label htmlFor="players-sort">SORT BY</label>
+
+              <select
+                id="players-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+              >
+                <option value="az">Name: A–Z</option>
+                <option value="za">Name: Z–A</option>
+                <option value="runs">Most Runs</option>
+                <option value="wickets">Most Wickets</option>
+                <option value="matches">Most Matches</option>
+              </select>
+            </div>
 
           </div>
 
-          {/* FILTER OPTIONS */}
+          {/* RESULTS HEADING */}
+          <div className="players-results-heading">
+            <div>
+              PLAYER DIRECTORY
 
-          {showFilters && (
+              <span className="players-results-count">
+                {loading
+                  ? 'LOADING...'
+                  : `${filteredPlayers.length} PLAYERS`}
+              </span>
+            </div>
 
-            <div className="players-filter-panel">
-
-              <div className="players-filter-select">
-
-                <label htmlFor="player-sort">
-                  SORT PLAYERS BY
-                </label>
-
-                <select
-                  id="player-sort"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                >
-                  <option value="az">Name: A – Z</option>
-                  <option value="za">Name: Z – A</option>
-                </select>
-
-              </div>
-
+            {(search || sortBy !== 'az') && (
               <button
                 type="button"
                 className="players-reset-btn"
                 onClick={() => {
-                  setSortBy('az')
-                  setSearch('')
+                  setSearch('');
+                  setSortBy('az');
                 }}
               >
-                Reset Filters
+                RESET
               </button>
-
-            </div>
-
-          )}
-
-          {/* RESULTS HEADER */}
-
-          <div className="players-results-heading">
-
-            <span>ALL PLAYERS</span>
-
-            <span>{players.length} / {totalPlayers} PLAYERS</span>
+            )}
           </div>
 
-                   {/* PLAYER CARDS */}
-
+          {/* PLAYER LIST */}
           <div className="players-list">
 
             {loading ? (
@@ -262,6 +287,7 @@ function Players() {
                 <span>UNABLE TO LOAD PLAYERS</span>
                 <h3>Something went wrong.</h3>
                 <p>{error}</p>
+
                 <button
                   type="button"
                   onClick={() => setRetryCount((count) => count + 1)}
@@ -271,67 +297,74 @@ function Players() {
               </div>
             ) : filteredPlayers.length > 0 ? (
               filteredPlayers.map((player, index) => {
-                const playerName =
-                  player.full_name || player.display_name || 'Player'
-
-                const initials = playerName
-                  .split(' ')
-                  .filter(Boolean)
-                  .map((part) => part[0])
-                  .join('')
-                  .slice(0, 2)
-                  .toUpperCase()
+                const name = getPlayerName(player);
+                const team = getTeamName(player);
 
                 return (
-                  <Link
-                    to={`/players/${player.id}`}
+                  <article
                     className="players-list-card"
                     key={player.id}
+                    style={{
+                      animationDelay: `${Math.min(index, 12) * 35}ms`,
+                    }}
                   >
-                    <div className="players-identity">
+                    <Link
+                      to={`/players/${player.id}`}
+                      className="players-identity"
+                    >
                       <span className="players-index">
                         {String(index + 1).padStart(2, '0')}
                       </span>
 
                       <div className="players-avatar">
-                        {initials}
+                        {getInitials(name)}
                       </div>
 
                       <div className="players-details">
-                        <h3>{playerName}</h3>
-                        <p>{player.team_name || 'UCPL Player'}</p>
+                        <h3>{name}</h3>
+                        <p>{team}</p>
                       </div>
-                    </div>
+                    </Link>
 
-                    <span className="players-view-stats">
+                    <Link
+                      to={`/player-stats/${player.id}`}
+                      className="players-view-stats"
+                    >
                       VIEW STATS
                       <span className="players-view-arrow">↗</span>
-                    </span>
-                  </Link>
-                )
+                    </Link>
+                  </article>
+                );
               })
             ) : (
               <div className="players-empty">
-                <span>NO PLAYERS FOUND</span>
-                <h3>No matching players.</h3>
-                <p>Try searching with another name or team.</p>
+                <div className="players-empty-icon">?</div>
+                <h3>No Players Found</h3>
+
+                <p>
+                  We couldn't find any players matching "{search}".
+                </p>
+
                 <button
                   type="button"
+                  className="players-reset-btn"
                   onClick={() => setSearch('')}
                 >
-                  Clear Search
+                  CLEAR SEARCH
                 </button>
               </div>
             )}
 
           </div>
 
-                    {loadMoreError && (
+          {/* LOAD MORE ERROR */}
+          {loadMoreError && (
             <div className="players-empty">
               <p>{loadMoreError}</p>
             </div>
           )}
 
+          {/* LOAD MORE */}
           {players.length < totalPlayers && !loading && !error && (
             <div className="players-load-more">
               <button
@@ -344,19 +377,19 @@ function Players() {
             </div>
           )}
 
-                   <div className="players-footer-note">
+          {/* FOOTER NOTE */}
+          <div className="players-footer-note">
             {loading
               ? 'Loading player directory...'
               : `Showing ${players.length} of ${totalPlayers} players`}
           </div>
-        </section>
 
+        </section>
       </main>
 
       <Footer />
-
     </div>
-  )
+  );
 }
 
-export default Players
+export default Players;
