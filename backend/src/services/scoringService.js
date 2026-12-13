@@ -1735,54 +1735,65 @@ m.overs_per_innings AS match_overs_per_innings,
     );
 
     const fallOfWicketsResult = await pool.query(
-      `
-        WITH active_deliveries AS (
-          SELECT
-            d.*,
-            SUM(
-  COALESCE(
-    (e.payload->>'adjustedTeamRuns')::integer,
-    d.total_runs
-  )
-) OVER (
-              ORDER BY d.delivery_number
-              ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-            ) AS team_score
-          FROM deliveries d
-          JOIN innings_events e
-            ON e.delivery_id = d.id
-            AND e.event_type = 'delivery'
-            AND e.undone_at IS NULL
-          WHERE d.innings_id = $1
-        ),
-        wicket_events AS (
-          SELECT
-            ROW_NUMBER() OVER (
-              ORDER BY delivery_number
-            ) AS wicket_number,
-            team_score,
-            dismissed_player_id,
-            over_number,
-            ball_in_over,
-            delivery_number
-          FROM active_deliveries
-          WHERE dismissal_type IS NOT NULL
-            AND dismissed_player_id IS NOT NULL
-        )
-        SELECT
-          w.wicket_number,
-          w.team_score,
-          w.over_number,
-          w.ball_in_over,
-          p.id AS player_id,
-          p.full_name,
-          p.display_name
-        FROM wicket_events w
-        JOIN players p ON p.id = w.dismissed_player_id
-        ORDER BY w.wicket_number
-      `,
-      [row.id]
-    );
+  `
+    WITH active_deliveries AS (
+      SELECT
+        d.*,
+        SUM(
+          COALESCE(
+            (e.payload->>'adjustedTeamRuns')::integer,
+            d.total_runs
+          )
+        ) OVER (
+          ORDER BY d.delivery_number
+          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+        ) AS team_score
+      FROM deliveries d
+      JOIN innings_events e
+        ON e.delivery_id = d.id
+        AND e.event_type = 'delivery'
+        AND e.undone_at IS NULL
+      WHERE d.innings_id = $1
+    ),
+    wicket_events AS (
+      SELECT
+        ROW_NUMBER() OVER (
+          ORDER BY delivery_number
+        ) AS wicket_number,
+        team_score,
+        dismissed_player_id,
+        dismissal_type,
+        bowler_id,
+        fielder_id,
+        over_number,
+        ball_in_over,
+        delivery_number
+      FROM active_deliveries
+      WHERE dismissal_type IS NOT NULL
+        AND dismissed_player_id IS NOT NULL
+    )
+    SELECT
+      w.wicket_number,
+      w.team_score,
+      w.dismissal_type,
+      w.over_number,
+      w.ball_in_over,
+      p.id AS player_id,
+      p.full_name,
+      p.display_name,
+      bowler.full_name AS bowler_name,
+      fielder.full_name AS fielder_name
+    FROM wicket_events w
+    JOIN players p
+      ON p.id = w.dismissed_player_id
+    LEFT JOIN players bowler
+      ON bowler.id = w.bowler_id
+    LEFT JOIN players fielder
+      ON fielder.id = w.fielder_id
+    ORDER BY w.wicket_number
+  `,
+  [row.id]
+);
 
     const legalBalls = Number(row.legal_balls);
     const totalRuns = Number(row.total_runs);
