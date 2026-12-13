@@ -1,15 +1,20 @@
 const {
   startInnings: startInningsService,
+  getOpeningBatterEligibility,
   getInningsState,
+  getBowlerEligibility,
   recordDelivery,
   getLiveMatches,
   getMatchScorecard,
   getPlayerOfMatchRecommendations,
   selectPlayerOfMatch,
+  getInningsDeliveries,
   changeBowler: changeBowlerService,
+  activatePowerPlay: activatePowerPlayService,
   changeBatter: changeBatterService,
   swapEnds: swapEndsService,
   undoLastEvent: undoLastEventService,
+  redoLastEvent: redoLastEventService,
   completeInnings: completeInningsService,
 } = require("../services/scoringService");
 
@@ -58,6 +63,37 @@ const getPublicInningsState = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       data: state,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Public: retrieve opening-batter participation for a League Stage match.
+const getPublicOpeningBatterEligibility = async (req, res, next) => {
+  try {
+    const result = await getOpeningBatterEligibility(
+      req.params.matchId,
+      req.query.battingTeamId
+    );
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+// Public: retrieve eligible new bowlers for a league innings.
+const getPublicBowlerEligibility = async (req, res, next) => {
+  try {
+    const result = await getBowlerEligibility(req.params.inningsId);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
     });
   } catch (error) {
     return handleScoringError(error, res, next);
@@ -197,6 +233,33 @@ const addDelivery = async (req, res, next) => {
   }
 };
 
+// Approved members: activate the innings Power Play.
+const activatePowerPlay = async (req, res, next) => {
+  try {
+    const inningsId = req.params.inningsId;
+
+    const result = await activatePowerPlayService({
+      inningsId,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(
+      req,
+      "activate_power_play",
+      inningsId,
+      result
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Power Play activated successfully.",
+      data: result,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
 // Approved members: change the bowler.
 const changeBowler = async (req, res, next) => {
   try {
@@ -310,6 +373,32 @@ const completeInnings = async (req, res, next) => {
   }
 };
 
+const redoLastScoringEvent = async (req, res, next) => {
+  try {
+    const { inningsId } = req.params;
+
+    const result = await redoLastEventService({
+      inningsId,
+      ...getActorDetails(req),
+    });
+
+    publishScoreUpdate(
+      req,
+      "redo_score_event",
+      inningsId,
+      result
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Last undone scoring event restored successfully.",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const undoLastScoringEvent = async (req, res, next) => {
   try {
     const inningsId = req.params.inningsId;
@@ -331,17 +420,40 @@ const undoLastScoringEvent = async (req, res, next) => {
   }
 };
 
+
+const getPublicInningsDeliveries = async (req, res, next) => {
+  try {
+    const deliveries = await getInningsDeliveries(
+      req.params.inningsId
+    );
+
+    return res.status(200).json({
+      success: true,
+      count: deliveries.length,
+      data: deliveries,
+    });
+  } catch (error) {
+    return handleScoringError(error, res, next);
+  }
+};
+
+
 module.exports = {
   getPublicInningsState,
+  getPublicOpeningBatterEligibility,
+  getPublicBowlerEligibility,
   startInnings,
   addDelivery,
+  activatePowerPlay,
   changeBowler,
   changeBatter,
   swapEnds,
   undoLastScoringEvent,
+  redoLastScoringEvent,
   completeInnings,
   getPublicLiveMatches,
   getPublicMatchScorecard,
   getPublicPlayerOfMatchRecommendations,
   selectMatchPlayerOfMatch,
+  getPublicInningsDeliveries
 };

@@ -99,8 +99,13 @@ const createFirstAdmin = async () => {
       "Confirm administrator password: "
     );
 
-    if (password.length < 10 || password.length > 128) {
-      throw new Error("Password must be between 12 and 128 characters.");
+    if (
+      password.length < 12 ||
+      Buffer.byteLength(password, "utf8") > 72
+    ) {
+      throw new Error(
+        "Password must be at least 12 characters and no more than 72 UTF-8 bytes."
+      );
     }
 
     if (password !== confirmation) {

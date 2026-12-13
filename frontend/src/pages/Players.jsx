@@ -1,21 +1,36 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { players } from '../data/players';
+import { getPlayers } from '../services/playerService';
 import './Players.css';
 
 function Players() {
+  const [players, setPlayers] = useState([]);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState('az');
 
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+
+  const [error, setError] = useState('');
+  const [loadMoreError, setLoadMoreError] = useState('');
+
+  const [page, setPage] = useState(1);
+  const [totalPlayers, setTotalPlayers] = useState(0);
+
   const getPlayerName = (player) =>
-    player.name || player.fullName || 'Unknown Player';
+    player.full_name ||
+    player.display_name ||
+    player.name ||
+    player.fullName ||
+    'Unknown Player';
 
   const getTeamName = (player) =>
     typeof player.team === 'object'
-      ? player.team?.name || 'Team'
-      : player.team || 'Team';
+      ? player.team?.name || player.team_name || 'Team'
+      : player.team || player.team_name || 'Team';
 
   const getInitials = (name) =>
     name
@@ -26,20 +41,87 @@ function Players() {
       .join('')
       .toUpperCase();
 
+  // FETCH PLAYERS FROM BACKEND
+  useEffect(() => {
+    let isActive = true;
+
+    const loadPlayers = async () => {
+      setLoading(true);
+      setError('');
+      setLoadMoreError('');
+      setPlayers([]);
+      setPage(1);
+      setTotalPlayers(0);
+
+      try {
+        const result = await getPlayers({
+          search: search.trim(),
+          page: 1,
+          limit: 20,
+        });
+
+        if (isActive) {
+          setPlayers(result.data || []);
+          setTotalPlayers(result.pagination?.total || 0);
+        }
+      } catch (err) {
+        if (isActive) {
+          setError(err.message || 'Unable to load players.');
+        }
+      } finally {
+        if (isActive) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadPlayers();
+
+    return () => {
+      isActive = false;
+    };
+  }, [search, retryCount]);
+
+  // LOAD MORE PLAYERS
+  const loadMorePlayers = async () => {
+    if (loadingMore || players.length >= totalPlayers) return;
+
+    const nextPage = page + 1;
+
+    setLoadingMore(true);
+    setLoadMoreError('');
+
+    try {
+      const result = await getPlayers({
+        search: search.trim(),
+        page: nextPage,
+        limit: 20,
+      });
+
+      setPlayers((currentPlayers) => [
+        ...currentPlayers,
+        ...(result.data || []),
+      ]);
+
+      setPage(nextPage);
+    } catch (err) {
+      setLoadMoreError(
+        err.message || 'Unable to load more players.'
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // SEARCH AND SORT
   const filteredPlayers = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    return [...players].sort((a, b) => {
+      const nameA = getPlayerName(a);
+      const nameB = getPlayerName(b);
 
-    let result = players.filter((player) => {
-      const name = getPlayerName(player).toLowerCase();
-      const team = getTeamName(player).toLowerCase();
-
-      return name.includes(query) || team.includes(query);
-    });
-
-    result = [...result].sort((a, b) => {
       switch (sortBy) {
         case 'za':
-          return getPlayerName(b).localeCompare(getPlayerName(a));
+          return nameB.localeCompare(nameA);
 
         case 'runs':
           return (Number(b.runs) || 0) - (Number(a.runs) || 0);
@@ -52,12 +134,10 @@ function Players() {
 
         case 'az':
         default:
-          return getPlayerName(a).localeCompare(getPlayerName(b));
+          return nameA.localeCompare(nameB);
       }
     });
-
-    return result;
-  }, [search, sortBy]);
+  }, [players, sortBy]);
 
   return (
     <div className="players-page">
@@ -171,8 +251,11 @@ function Players() {
           <div className="players-results-heading">
             <div>
               PLAYER DIRECTORY
+
               <span className="players-results-count">
-                {filteredPlayers.length} PLAYERS
+                {loading
+                  ? 'LOADING...'
+                  : `${filteredPlayers.length} PLAYERS`}
               </span>
             </div>
 
@@ -191,9 +274,29 @@ function Players() {
           </div>
 
           {/* PLAYER LIST */}
-          {filteredPlayers.length > 0 ? (
-            <div className="players-list">
-              {filteredPlayers.map((player, index) => {
+          <div className="players-list">
+
+            {loading ? (
+              <div className="players-empty">
+                <span>PLAYER DIRECTORY</span>
+                <h3>Loading players...</h3>
+                <p>Please wait while we retrieve player information.</p>
+              </div>
+            ) : error ? (
+              <div className="players-empty">
+                <span>UNABLE TO LOAD PLAYERS</span>
+                <h3>Something went wrong.</h3>
+                <p>{error}</p>
+
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((count) => count + 1)}
+                >
+                  Try Again
+                </button>
+              </div>
+            ) : filteredPlayers.length > 0 ? (
+              filteredPlayers.map((player, index) => {
                 const name = getPlayerName(player);
                 const team = getTeamName(player);
 
@@ -201,10 +304,14 @@ function Players() {
                   <article
                     className="players-list-card"
                     key={player.id}
-                    style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+                    style={{
+                      animationDelay: `${Math.min(index, 12) * 35}ms`,
+                    }}
                   >
-                    <div className="players-identity">
-
+                    <Link
+                      to={`/players/${player.id}`}
+                      className="players-identity"
+                    >
                       <span className="players-index">
                         {String(index + 1).padStart(2, '0')}
                       </span>
@@ -217,8 +324,7 @@ function Players() {
                         <h3>{name}</h3>
                         <p>{team}</p>
                       </div>
-
-                    </div>
+                    </Link>
 
                     <Link
                       to={`/player-stats/${player.id}`}
@@ -227,32 +333,56 @@ function Players() {
                       VIEW STATS
                       <span className="players-view-arrow">↗</span>
                     </Link>
-
                   </article>
                 );
-              })}
-            </div>
-          ) : (
-            <div className="players-empty">
-              <div className="players-empty-icon">?</div>
-              <h3>No Players Found</h3>
-              <p>
-                We couldn't find any players matching "{search}".
-              </p>
+              })
+            ) : (
+              <div className="players-empty">
+                <div className="players-empty-icon">?</div>
+                <h3>No Players Found</h3>
 
+                <p>
+                  We couldn't find any players matching "{search}".
+                </p>
+
+                <button
+                  type="button"
+                  className="players-reset-btn"
+                  onClick={() => setSearch('')}
+                >
+                  CLEAR SEARCH
+                </button>
+              </div>
+            )}
+
+          </div>
+
+          {/* LOAD MORE ERROR */}
+          {loadMoreError && (
+            <div className="players-empty">
+              <p>{loadMoreError}</p>
+            </div>
+          )}
+
+          {/* LOAD MORE */}
+          {players.length < totalPlayers && !loading && !error && (
+            <div className="players-load-more">
               <button
                 type="button"
-                className="players-reset-btn"
-                onClick={() => setSearch('')}
+                onClick={loadMorePlayers}
+                disabled={loadingMore}
               >
-                CLEAR SEARCH
+                {loadingMore ? 'Loading...' : 'View More Players'}
               </button>
             </div>
           )}
 
-          <p className="players-footer-note">
-            BCCUC • OFFICIAL PLAYER DIRECTORY
-          </p>
+          {/* FOOTER NOTE */}
+          <div className="players-footer-note">
+            {loading
+              ? 'Loading player directory...'
+              : `Showing ${players.length} of ${totalPlayers} players`}
+          </div>
 
         </section>
       </main>

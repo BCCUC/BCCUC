@@ -2,17 +2,22 @@ const express = require("express");
 
 const {
   getPublicInningsState,
+  getPublicOpeningBatterEligibility,
+  getPublicInningsDeliveries,
   startInnings,
   addDelivery,
+  activatePowerPlay,
   changeBowler,
   changeBatter,
   swapEnds,
   undoLastScoringEvent,
+  redoLastScoringEvent,
   completeInnings,
   getPublicLiveMatches,
   getPublicMatchScorecard,
   getPublicPlayerOfMatchRecommendations,
   selectMatchPlayerOfMatch,
+  getPublicBowlerEligibility,
 } = require("../controllers/scoringController");
 
 const { requireAuth } = require("../middleware/authMiddleware");
@@ -63,6 +68,13 @@ router.post(
   addDelivery
 );
 
+// Approved members only: activate the innings Power Play.
+router.post(
+  "/innings/:inningsId/power-play",
+  requireAuth,
+  activatePowerPlay
+);
+
 router.patch(
   "/innings/:inningsId/bowler",
   requireAuth,
@@ -91,6 +103,29 @@ router.post(
   "/innings/:inningsId/undo",
   requireAuth,
   undoLastScoringEvent
+);
+
+router.post(
+  "/innings/:inningsId/redo",
+  requireAuth,
+  redoLastScoringEvent
+);
+
+// Public: retrieve eligible and previously-used opening batters.
+router.get(
+  "/matches/:matchId/opening-batter-eligibility",
+  getPublicOpeningBatterEligibility
+);
+
+// Public: retrieve eligible new bowlers for an innings.
+router.get(
+  "/innings/:inningsId/bowler-eligibility",
+  getPublicBowlerEligibility
+);
+
+router.get(
+  "/innings/:inningsId/deliveries",
+  getPublicInningsDeliveries
 );
 
 module.exports = router;

@@ -154,6 +154,13 @@ const login = async (req, res) => {
     });
   }
 
+  if (Buffer.byteLength(password, "utf8") > 72) {
+    return res.status(400).json({
+      success: false,
+      message: "Password must not exceed 72 UTF-8 bytes.",
+    });
+  }
+
   const result = await pool.query(
     `SELECT id, full_name, login_name, password_hash, role, status
      FROM members
@@ -228,6 +235,7 @@ const login = async (req, res) => {
       fullName: member.full_name,
       loginName: member.login_name,
       role: member.role,
+      status: member.status,
     },
   });
 };
@@ -311,6 +319,13 @@ const refresh = async (req, res) => {
   const member = {
     id: session.member_id,
     role: session.role,
+    member: {
+      id: session.member_id,
+      fullName: session.full_name,
+      loginName: session.login_name,
+      role: session.role,
+      status: session.status,
+    },
   };
 
   const accessToken = createAccessToken(member);
@@ -325,6 +340,7 @@ const refresh = async (req, res) => {
       fullName: session.full_name,
       loginName: session.login_name,
       role: session.role,
+      status: session.status,
     },
   });
 };
@@ -426,16 +442,21 @@ const approveMember = async (req, res) => {
     return res.status(400).json({
       success: false,
       message:
-        "Login name must be 3–50 characters and may contain lowercase letters, numbers, dots, underscores and hyphens.",
+        "Login name must be 3-50 characters and may contain lowercase letters, numbers, dots, underscores and hyphens.",
     });
   }
 
-  if (password.length < 10 || password.length > 128) {
-  return res.status(400).json({
-    success: false,
-    message: "The initial password must be between 10 and 128 characters.",
-  });
-}
+  if (
+    !password.trim() ||
+    password.length < 12 ||
+    Buffer.byteLength(password, "utf8") > 72
+  ) {
+    return res.status(400).json({
+      success: false,
+      message:
+        "Password must contain non-space characters, be at least 12 characters, and no more than 72 UTF-8 bytes.",
+    });
+  }
 
   const memberResult = await pool.query(
     `SELECT id, full_name, status

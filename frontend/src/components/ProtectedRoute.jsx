@@ -2,7 +2,7 @@ import { Navigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 
 function ProtectedRoute({ children }) {
-  const { isAuthenticated, isLoading } = useAuth()
+ const { isAuthenticated, isLoading, member } = useAuth()
 
   if (isLoading) {
     return (
@@ -20,7 +20,7 @@ function ProtectedRoute({ children }) {
     )
   }
 
-  if (!isAuthenticated) {
+    if (!isAuthenticated || member?.status !== 'approved') {
     return <Navigate to="/login" replace />
   }
 
