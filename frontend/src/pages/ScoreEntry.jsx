@@ -583,6 +583,42 @@ function getAwardRecommendationExplanation(player) {
     return updatedScorecard
   }
 
+// Apply the authoritative delivery result without waiting for a scorecard refresh.
+function applyDeliveryResult(result) {
+  if (!result?.score || !result?.state) return false
+
+  const { score, state } = result
+
+  setBackendInningsState((current) => {
+    if (!current) return current
+
+    return {
+      ...current,
+
+      total_runs: score.totalRuns,
+      wickets: score.wickets,
+      legal_balls: score.legalBalls,
+      overs: score.overs,
+      balls: score.balls,
+      overs_limit: score.oversLimit,
+
+      striker_id: state.strikerId,
+      non_striker_id: state.nonStrikerId,
+      current_bowler_id: state.currentBowlerId,
+      next_batting_position: state.nextBattingPosition,
+      is_completed: state.isCompleted,
+
+      canUndo: true,
+      canRedo: false,
+      can_undo: true,
+      can_redo: false,
+      latest_event_type: 'delivery',
+    }
+  })
+
+  return true
+}
+
   // --------------------------------------------------
   // LOAD ACTIVE INNINGS
   // --------------------------------------------------
@@ -632,25 +668,47 @@ function getAwardRecommendationExplanation(player) {
   // SOCKET.IO LIVE UPDATES
   // --------------------------------------------------
 
-  useEffect(() => {
-    if (!activeInningsId) return undefined
+useEffect(() => {
+  if (!activeInningsId) return undefined
 
-    const socket = connectScoreSocket((update) => {
-      if (
-        String(update?.inningsId) === String(activeInningsId)
-      ) {
-        refreshScoringData(activeInningsId).catch((error) => {
+  const socket = connectScoreSocket((update) => {
+    if (
+      String(update?.inningsId) !== String(activeInningsId)
+    ) {
+      return
+    }
+
+    // Delivery events already contain the authoritative updated state.
+    // Apply it directly instead of fetching the entire scorecard.
+    if (
+      update?.action === 'record_delivery' &&
+      applyDeliveryResult(update?.result)
+    ) {
+      getInningsDeliveries(activeInningsId)
+        .then((deliveries) => {
+          setDeliveryHistory(deliveries)
+        })
+        .catch((error) => {
           setNotice(
-            error.message || 'Unable to refresh the live score.'
+            error.message || 'Unable to refresh delivery history.'
           )
         })
-      }
-    })
 
-    return () => {
-      socket.disconnect()
+      return
     }
-  }, [activeInningsId, selectedMatchId])
+
+    // Keep the full refresh for other scoring operations.
+    refreshScoringData(activeInningsId).catch((error) => {
+      setNotice(
+        error.message || 'Unable to refresh the live score.'
+      )
+    })
+  })
+
+  return () => {
+    socket.disconnect()
+  }
+}, [activeInningsId, selectedMatchId])
 
   // --------------------------------------------------
   // TOURNAMENT AND MATCH DETAILS
@@ -1314,57 +1372,75 @@ async function activateDoubleTrouble() {
   // --------------------------------------------------
 
   async function recordBackendDelivery(payload) {
-    if (
-      !activeInningsId ||
-      !backendInningsState ||
-      inningsComplete
-    ) {
-      setNotice('No active innings is available for scoring.')
-      return
-    }
-
-    if (scoringBusy) return
-
-    try {
-      setScoringBusy(true)
-      setNotice('Saving delivery...')
-
-      await addScoringDelivery(activeInningsId, {
-        strikerId: backendInningsState.striker_id,
-        nonStrikerId: backendInningsState.non_striker_id,
-        bowlerId: backendInningsState.current_bowler_id,
-
-        batterRuns: 0,
-        byes: 0,
-        legByes: 0,
-        wides: 0,
-        noBalls: 0,
-        penaltyRuns: 0,
-
-        runsCompleted: 0,
-        battersCrossed: false,
-
-        dismissalType: null,
-        dismissedPlayerId: null,
-        fielderId: null,
-        incomingBatterId: null,
-
-        ...payload,
-      })
-
-      await refreshScoringData()
-
-      setNotice('Delivery saved successfully.')
-      return true
-    } catch (error) {
-      setNotice(
-        error.message || 'Unable to save the delivery.'
-      )
-      return false
-    } finally {
-      setScoringBusy(false)
-    }
+  if (
+    !activeInningsId ||
+    !backendInningsState ||
+    inningsComplete
+  ) {
+    setNotice('No active innings is available for scoring.')
+    return
   }
+
+  if (scoringBusy) return
+
+  try {
+    setScoringBusy(true)
+    setNotice('Saving delivery...')
+
+    const response = await addScoringDelivery(activeInningsId, {
+      strikerId: backendInningsState.striker_id,
+      nonStrikerId: backendInningsState.non_striker_id,
+      bowlerId: backendInningsState.current_bowler_id,
+
+      batterRuns: 0,
+      byes: 0,
+      legByes: 0,
+      wides: 0,
+      noBalls: 0,
+      penaltyRuns: 0,
+
+      runsCompleted: 0,
+      battersCrossed: false,
+
+      dismissalType: null,
+      dismissedPlayerId: null,
+      fielderId: null,
+      incomingBatterId: null,
+
+      ...payload,
+    })
+
+    const result = response?.data
+
+    if (!applyDeliveryResult(result)) {
+      throw new Error(
+        'The delivery was saved, but the updated scoring state was not returned.'
+      )
+    }
+
+    setNotice('Delivery saved successfully.')
+
+    // Only perform the full refresh when the innings or target is complete.
+    // Normal deliveries no longer wait for three additional GET requests.
+    if (result.inningsCompleted || result.targetReached) {
+      await refreshScoringData(activeInningsId)
+    }
+
+    return true
+  } catch (error) {
+    setNotice(
+      error.message || 'Unable to save the delivery.'
+    )
+
+    // Reconcile the display if the request failed or returned an
+    // unexpected response. The original error remains visible.
+    refreshScoringData(activeInningsId).catch(() => {})
+
+    return false
+  } finally {
+    setScoringBusy(false)
+  }
+}
 
   function recordRuns(runs) {
     return recordBackendDelivery({

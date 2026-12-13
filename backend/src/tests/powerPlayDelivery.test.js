@@ -41,6 +41,17 @@ const validState = () => ({
   last_event_number: 12,
   match_status: "in_progress",
   overs_per_innings: 20,
+
+  // Fields returned by the consolidated initial query.
+  // Current bowler is player-3; previous over bowler is player-4.
+  previous_over_bowler_id: "player-4",
+
+  // This test uses the first innings.
+  first_innings_total_runs: null,
+
+  // Incoming batter validation fields.
+  incoming_batter_in_squad: true,
+  incoming_batter_not_batted: true,
 });
 
 const setupMock = ({
@@ -70,16 +81,19 @@ const setupMock = ({
         return { rows: [], rowCount: 0 };
       }
 
-      if (normalizedSql.includes("SELECT bowler_id FROM deliveries")) {
+      // Initial consolidated innings/state query.
+      if (normalizedSql.includes("FROM innings i")) {
         return {
-          rows: [{ bowler_id: "player-4" }],
+          rows: [state],
           rowCount: 1,
         };
       }
 
-      if (normalizedSql.includes("FROM innings i")) {
+      // Retain compatibility with any separate previous-over
+      // bowler lookup still used by another code path.
+      if (normalizedSql.includes("SELECT bowler_id FROM deliveries")) {
         return {
-          rows: [state],
+          rows: [{ bowler_id: "player-4" }],
           rowCount: 1,
         };
       }
@@ -98,6 +112,23 @@ const setupMock = ({
         };
       }
 
+      // Combined delivery-number and Power Play metadata query.
+      if (
+        normalizedSql.includes("SELECT COALESCE(MAX(delivery_number)") &&
+        normalizedSql.includes("power_play_over_number")
+      ) {
+        return {
+          rows: [
+            {
+              next_number: 13,
+              power_play_over_number: powerPlayOverNumber,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+
+      // Compatibility with the original separate delivery-number query.
       if (
         normalizedSql.includes("SELECT COALESCE(MAX(delivery_number)")
       ) {
@@ -107,6 +138,7 @@ const setupMock = ({
         };
       }
 
+      // Compatibility with the original separate Power Play lookup.
       if (
         normalizedSql.includes("FROM innings_events") &&
         normalizedSql.includes("event_type = 'activate_power_play'")
