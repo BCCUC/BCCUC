@@ -522,8 +522,192 @@ const getPlayerProfile = async (identifier) => {
   };
 };
 
+const getSeasonRankings = async (season = "") => {
+const result = await pool.query(
+  `
+    SELECT
+      p.id AS player_id,
+      p.slug,
+      p.full_name,
+      p.display_name,
+      p.team_id,
+      t.name AS team_name,
+      t.short_name AS team_short_name,
+
+      COUNT(*) FILTER (
+        WHERE mps.did_bat = TRUE
+      )::int AS batting_innings,
+
+      COALESCE(
+        SUM(mps.runs_scored) FILTER (
+          WHERE mps.did_bat = TRUE
+        ), 0
+      )::int AS runs,
+
+      COALESCE(
+        SUM(mps.balls_faced) FILTER (
+          WHERE mps.did_bat = TRUE
+        ), 0
+      )::int AS balls_faced,
+
+      COALESCE(
+        SUM(mps.fours) FILTER (
+          WHERE mps.did_bat = TRUE
+        ), 0
+      )::int AS fours,
+
+      COALESCE(
+        SUM(mps.sixes) FILTER (
+          WHERE mps.did_bat = TRUE
+        ), 0
+      )::int AS sixes,
+
+      COUNT(*) FILTER (
+        WHERE mps.did_bowl = TRUE
+      )::int AS bowling_innings,
+
+      COALESCE(
+        SUM(mps.bowling_legal_balls) FILTER (
+          WHERE mps.did_bowl = TRUE
+        ), 0
+      )::int AS bowling_legal_balls,
+
+      COALESCE(
+        SUM(mps.runs_conceded) FILTER (
+          WHERE mps.did_bowl = TRUE
+        ), 0
+      )::int AS runs_conceded,
+
+      COALESCE(
+        SUM(mps.wickets_taken) FILTER (
+          WHERE mps.did_bowl = TRUE
+        ), 0
+      )::int AS wickets,
+
+      COUNT(DISTINCT m.id)::int AS matches
+
+    FROM match_player_stats mps
+
+    INNER JOIN innings i
+      ON i.id = mps.innings_id
+
+    INNER JOIN matches m
+      ON m.id = i.match_id
+
+    INNER JOIN tournaments tr
+      ON tr.id = m.tournament_id
+
+    INNER JOIN players p
+      ON p.id = mps.player_id
+
+    LEFT JOIN teams t
+      ON t.id = p.team_id
+
+    WHERE m.status = 'completed'
+  AND i.innings_type = 'regular'
+  AND (
+    $1 = ''
+    OR tr.season_year = $1::int
+  )
+
+    GROUP BY
+      p.id,
+      p.slug,
+      p.full_name,
+      p.display_name,
+      p.team_id,
+      t.name,
+      t.short_name
+  `,
+  [season.trim()]
+);
+
+  const players = result.rows.map((row) => {
+    const runs = Number(row.runs);
+    const ballsFaced = Number(row.balls_faced);
+    const dismissals = Number(row.dismissals);
+    const wickets = Number(row.wickets);
+    const bowlingBalls = Number(row.bowling_legal_balls);
+    const runsConceded = Number(row.runs_conceded);
+
+    return {
+      id: row.player_id,
+      slug: row.slug,
+      name: row.display_name || row.full_name,
+      teamId: row.team_id,
+      teamName: row.team_name,
+      teamShortName: row.team_short_name,
+      matches: Number(row.matches),
+
+      batting: {
+        innings: Number(row.batting_innings),
+        runs,
+        ballsFaced,
+        fours: Number(row.fours),
+        sixes: Number(row.sixes),
+        dismissals,
+        average:
+          dismissals > 0
+            ? Number((runs / dismissals).toFixed(2))
+            : null,
+        strikeRate:
+          ballsFaced > 0
+            ? Number(((runs * 100) / ballsFaced).toFixed(2))
+            : null,
+      },
+
+      bowling: {
+        innings: Number(row.bowling_innings),
+        wickets,
+        legalBalls: bowlingBalls,
+        overs: `${Math.floor(bowlingBalls / 6)}.${bowlingBalls % 6}`,
+        runsConceded,
+        average:
+          wickets > 0
+            ? Number((runsConceded / wickets).toFixed(2))
+            : null,
+        economy:
+          bowlingBalls > 0
+            ? Number(((runsConceded * 6) / bowlingBalls).toFixed(2))
+            : null,
+      },
+    };
+  });
+
+  const batsmen = players
+    .filter((player) => player.batting.runs > 0)
+    .sort(
+      (a, b) =>
+        b.batting.runs - a.batting.runs ||
+        a.name.localeCompare(b.name)
+    )
+    .map((player, index) => ({
+      ...player,
+      position: index + 1,
+    }));
+
+  const bowlers = players
+    .filter((player) => player.bowling.wickets > 0)
+    .sort(
+      (a, b) =>
+        b.bowling.wickets - a.bowling.wickets ||
+        a.name.localeCompare(b.name)
+    )
+    .map((player, index) => ({
+      ...player,
+      position: index + 1,
+    }));
+
+  return {
+    season: season.trim() || null,
+    batsmen,
+    bowlers,
+  };
+};
+
 module.exports = {
   getPlayers,
   getPlayerByIdentifier,
   getPlayerProfile,
+  getSeasonRankings,
 };

@@ -1,9 +1,9 @@
-
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
-import { players, yearlyWinners } from '../data/players'
+import { yearlyWinners } from '../data/players'
+import { getTournamentRankings } from '../services/rankingsService'
 import './Rankings.css'
 
 const AVAILABLE_YEARS = ['2026']
@@ -34,13 +34,21 @@ function getRankings(data, type) {
 
     return (
       second - first ||
-      a.fullName.localeCompare(b.fullName)
+      (a.name || '').localeCompare(b.name || '')
     )
   })
 }
 
 // Player ranking rows
-function RankingRows({ data, type, expanded }) {
+function RankingRows({ data, type, expanded, loading }) {
+  if (loading) {
+    return (
+      <div className="ranking-empty">
+        <span>Loading rankings...</span>
+      </div>
+    )
+  }
+
   const visiblePlayers = expanded
     ? data
     : data.slice(0, 5)
@@ -74,12 +82,12 @@ function RankingRows({ data, type, expanded }) {
             <span className="ranking-dot" />
 
             <span className="ranking-avatar">
-              {getInitials(player.fullName)}
+              {getInitials(player.name)}
             </span>
 
             <span className="ranking-player-info">
-              <strong>{player.fullName}</strong>
-              <small>{player.team || 'BCCUC Player'}</small>
+              <strong>{player.name}</strong>
+              <small>{player.teamName || 'BCCUC Player'}</small>
             </span>
 
             <strong className="ranking-score">
@@ -100,6 +108,7 @@ function RankingCard({
   data,
   expanded,
   onToggle,
+  loading,
 }) {
   const hasMorePlayers = data.length > 5
 
@@ -136,9 +145,10 @@ function RankingCard({
         data={data}
         type={type}
         expanded={expanded}
+        loading={loading}
       />
 
-      {hasMorePlayers ? (
+      {!loading && hasMorePlayers ? (
         <button
           type="button"
           className="ranking-full-button"
@@ -151,11 +161,11 @@ function RankingCard({
             {expanded ? '↑' : '›'}
           </span>
         </button>
-      ) : (
+      ) : !loading ? (
         <div className="ranking-card-footer">
           Showing all {data.length} players
         </div>
-      )}
+      ) : null}
     </article>
   )
 }
@@ -166,22 +176,69 @@ function Rankings() {
   const [expandedRuns, setExpandedRuns] = useState(false)
   const [expandedWickets, setExpandedWickets] = useState(false)
 
-  // Filter players by selected season
-  const seasonPlayers = useMemo(() => {
-    return players.filter(
-      (player) => String(player.season) === selectedYear
-    )
+  const [rankings, setRankings] = useState({
+    batsmen: [],
+    bowlers: [],
+  })
+
+  const [rankingsLoading, setRankingsLoading] = useState(true)
+  const [rankingsError, setRankingsError] = useState('')
+
+  // Fetch rankings from the backend
+  useEffect(() => {
+    let cancelled = false
+
+    const loadRankings = async () => {
+      setRankingsLoading(true)
+      setRankingsError('')
+
+      try {
+        const response = await getTournamentRankings(selectedYear)
+
+        if (cancelled) return
+
+        if (!response?.success || !response?.data) {
+          throw new Error('Invalid rankings response from server.')
+        }
+
+        setRankings({
+          batsmen: response.data.batsmen || [],
+          bowlers: response.data.bowlers || [],
+        })
+      } catch (error) {
+        if (cancelled) return
+
+        setRankings({
+          batsmen: [],
+          bowlers: [],
+        })
+
+        setRankingsError(
+          error.message || 'Unable to load tournament rankings.'
+        )
+      } finally {
+        if (!cancelled) {
+          setRankingsLoading(false)
+        }
+      }
+    }
+
+    loadRankings()
+
+    return () => {
+      cancelled = true
+    }
   }, [selectedYear])
 
   // Calculate rankings independently
   const runRankings = useMemo(
-    () => getRankings(seasonPlayers, 'runs'),
-    [seasonPlayers]
+    () => getRankings(rankings.batsmen, 'runs'),
+    [rankings.batsmen]
   )
 
   const wicketRankings = useMemo(
-    () => getRankings(seasonPlayers, 'wickets'),
-    [seasonPlayers]
+    () => getRankings(rankings.bowlers, 'wickets'),
+    [rankings.bowlers]
   )
 
   // Year-wise winning teams
@@ -189,6 +246,7 @@ function Rankings() {
     (winner) => String(winner.year) === selectedYear
   )
 
+  // Handle season change
   const handleYearChange = (event) => {
     setSelectedYear(event.target.value)
     setExpandedRuns(false)
@@ -282,6 +340,14 @@ function Rankings() {
 
           </div>
 
+          {/* Loading error */}
+
+          {rankingsError && (
+            <div className="ranking-empty" role="alert">
+              <span>{rankingsError}</span>
+            </div>
+          )}
+
           {/* Two ranking cards */}
 
           <div className="ranking-cards-grid">
@@ -294,6 +360,7 @@ function Rankings() {
               type="runs"
               data={runRankings}
               expanded={expandedRuns}
+              loading={rankingsLoading}
               onToggle={() =>
                 setExpandedRuns((previous) => !previous)
               }
@@ -307,6 +374,7 @@ function Rankings() {
               type="wickets"
               data={wicketRankings}
               expanded={expandedWickets}
+              loading={rankingsLoading}
               onToggle={() =>
                 setExpandedWickets((previous) => !previous)
               }

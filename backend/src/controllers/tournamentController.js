@@ -4,6 +4,10 @@ const {
   getTournamentStandings,
 } = require("../services/tournamentService");
 
+const {
+  getSeasonRankings,
+} = require("../services/playerService");
+
 const handleTournamentError = (res, error) => {
   console.error("Tournament API error:", error);
 
@@ -95,8 +99,25 @@ const getPublicTournamentStandings = async (req, res) => {
   }
 };
 
+// GET /api/tournaments/rankings?season=2026
+const getPublicTournamentRankings = async (req, res) => {
+  try {
+    const { season = "" } = req.query;
+
+    const result = await getSeasonRankings(season);
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return handleTournamentError(res, error);
+  }
+};
+
 module.exports = {
   getPublicTournaments,
   getPublicTournamentDetails,
   getPublicTournamentStandings,
+  getPublicTournamentRankings,
 };
