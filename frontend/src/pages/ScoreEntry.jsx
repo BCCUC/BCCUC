@@ -24,6 +24,8 @@ import {
   getInningsDeliveries,
   getOpeningBatterEligibility,
   getBowlerEligibility,
+  getPlayerOfMatchRecommendations,
+  selectPlayerOfMatch,
 } from '../services/liveScoreService'
 
 function getOvers(balls) {
@@ -161,6 +163,165 @@ function ScoreEntry() {
   const [bowlerEligibility, setBowlerEligibility] = useState(null)
   const [bowlerEligibilityLoading, setBowlerEligibilityLoading] = useState(false)
   const [bowlerEligibilityError, setBowlerEligibilityError] = useState('')
+
+  const [awardRecommendations, setAwardRecommendations] = useState([]);
+  const [showPlayerOfMatch, setShowPlayerOfMatch] = useState(false);
+  const [awardSelectionMode, setAwardSelectionMode] = useState('recommended');
+  const [selectedPlayerOfMatch, setSelectedPlayerOfMatch] = useState("");
+  const [awardLoading, setAwardLoading] = useState(false);
+  const [awardSaving, setAwardSaving] = useState(false);
+  const [awardError, setAwardError] = useState("");
+  const [playerOfMatchSaved, setPlayerOfMatchSaved] = useState(false);
+  const [awardPromptedMatchId, setAwardPromptedMatchId] = useState('');
+
+ function getAwardRecommendationPlayerId(player) {
+  return player?.playerId || player?.player_id || player?.id || ''
+}
+
+function getAwardRecommendationName(player) {
+  return (
+    player?.displayName ||
+    player?.fullName ||
+    player?.display_name ||
+    player?.full_name ||
+    player?.name ||
+    'Unknown player'
+  )
+}
+
+function getAwardRecommendationTeam(player) {
+  return (
+    player?.teamName ||
+    player?.team_name ||
+    player?.team?.name ||
+    player?.team?.short_name ||
+    ''
+  )
+}
+
+function getMatchSquadPlayerId(player) {
+  return String(player?.player_id || player?.playerId || player?.id || '')
+}
+
+function getAwardRecommendationRuns(player) {
+  return Number(player?.batting?.runs ?? 0)
+}
+
+function getAwardRecommendationWickets(player) {
+  return Number(player?.bowling?.wickets ?? 0)
+}
+
+function getAwardRecommendationExplanation(player) {
+  return Array.isArray(player?.reasons)
+    ? player.reasons.join(' ')
+    : ''
+}
+
+  async function loadPlayerOfMatchRecommendations(matchId = selectedMatchId) {
+    if (!matchId) return
+
+    setAwardLoading(true)
+    setAwardError('')
+    setShowPlayerOfMatch(true)
+
+    try {
+      const response = await getPlayerOfMatchRecommendations(matchId)
+      const payload = response?.data?.data ?? response?.data ?? response
+      const recommendations = Array.isArray(payload)
+        ? payload
+        : payload?.recommendations || payload?.data?.recommendations || []
+
+      setAwardRecommendations(recommendations)
+      setAwardSelectionMode('recommended')
+      setSelectedPlayerOfMatch((current) => {
+        const currentExists = recommendations.some(
+          (player) => getAwardRecommendationPlayerId(player) === String(current)
+        )
+        return currentExists
+          ? current
+          : getAwardRecommendationPlayerId(recommendations[0])
+      })
+      setPlayerOfMatchSaved(false)
+      setAwardPromptedMatchId(String(matchId))
+    } catch (error) {
+      setAwardRecommendations([])
+      setAwardError(
+        error.message || 'Unable to load Player of the Match recommendations.'
+      )
+    } finally {
+      setAwardLoading(false)
+    }
+  }
+
+  async function handleSelectPlayerOfMatch() {
+    if (!selectedMatchId || !selectedPlayerOfMatch) {
+      setAwardError('Please select a Player of the Match.')
+      return
+    }
+
+    setAwardSaving(true)
+    setAwardError('')
+
+    try {
+      await selectPlayerOfMatch(selectedMatchId, selectedPlayerOfMatch)
+      const updatedScorecard = await getMatchScorecard(selectedMatchId)
+      setScorecard(updatedScorecard)
+      setMatch((previous) => ({ ...previous, status: 'completed' }))
+      setPlayerOfMatchSaved(true)
+      setShowPlayerOfMatch(false)
+      setNotice(
+        updatedScorecard?.match?.status === 'completed' ||
+        updatedScorecard?.match?.match_status === 'completed'
+          ? 'Player of the Match saved. The match is now completed.'
+          : 'Player of the Match saved successfully.'
+      )
+    } catch (error) {
+      setAwardError(
+        error.message || 'Unable to save Player of the Match.'
+      )
+    } finally {
+      setAwardSaving(false)
+    }
+  }
+
+  function matchHasCompleted(matchScorecard) {
+    const matchDetails = matchScorecard?.match || {}
+    const status = String(
+      matchDetails.status ||
+      matchDetails.match_status ||
+      matchScorecard?.status ||
+      ''
+    ).toLowerCase()
+    const secondInnings = (matchScorecard?.innings || []).find(
+      (item) => Number(item.inningsNumber) === 2
+    )
+
+    return (
+      ['completed', 'complete', 'finished'].includes(status) ||
+      Boolean(secondInnings?.isCompleted && status !== 'live')
+    )
+  }
+
+  function handleCompletedMatchAward(matchScorecard, matchId = selectedMatchId) {
+    if (!matchId || !matchHasCompleted(matchScorecard)) return
+
+    const savedAward =
+      matchScorecard?.playerOfMatch ||
+      matchScorecard?.player_of_match ||
+      matchScorecard?.match?.playerOfMatch ||
+      matchScorecard?.match?.player_of_match
+
+    if (savedAward) {
+      setPlayerOfMatchSaved(true)
+      setShowPlayerOfMatch(false)
+      return
+    }
+
+    if (String(awardPromptedMatchId) !== String(matchId)) {
+      loadPlayerOfMatchRecommendations(matchId)
+    }
+  }
+
   // --------------------------------------------------
   // LOAD TOURNAMENTS
   // --------------------------------------------------
@@ -266,14 +427,11 @@ function ScoreEntry() {
         const data = await getMatchScorecard(selectedMatchId)
 
         if (active) {
-  setScorecard(data)
-  setSelectedOversPerInnings(
-    String(data.match?.match_overs_per_innings ?? 4)
-  )
-}
-
-        if (active) {
           setScorecard(data)
+          setSelectedOversPerInnings(
+            String(data.match?.match_overs_per_innings ?? 4)
+          )
+          handleCompletedMatchAward(data, selectedMatchId)
         }
       } catch (error) {
         if (active) {
@@ -409,17 +567,20 @@ function ScoreEntry() {
   // --------------------------------------------------
 
   async function refreshScoringData(inningsId = activeInningsId) {
-    if (!inningsId || !selectedMatchId) return
+    if (!inningsId || !selectedMatchId) return null
 
     const [state, updatedScorecard, deliveries] = await Promise.all([
-  getInningsState(inningsId),
-  getMatchScorecard(selectedMatchId),
-  getInningsDeliveries(inningsId),
-]);
+      getInningsState(inningsId),
+      getMatchScorecard(selectedMatchId),
+      getInningsDeliveries(inningsId),
+    ])
 
-setBackendInningsState(state);
-setScorecard(updatedScorecard);
-setDeliveryHistory(deliveries);
+    setBackendInningsState(state)
+    setScorecard(updatedScorecard)
+    setDeliveryHistory(deliveries)
+    handleCompletedMatchAward(updatedScorecard, selectedMatchId)
+
+    return updatedScorecard
   }
 
   // --------------------------------------------------
@@ -1514,6 +1675,34 @@ async function confirmRunOut() {
   )
 
   // --------------------------------------------------
+  // PLAYER OF THE MATCH MANUAL SELECTION
+  // --------------------------------------------------
+
+  const manualAwardPlayers = (scorecard?.squads || [])
+    .filter((player) => getMatchSquadPlayerId(player))
+    .slice()
+    .sort((a, b) =>
+      getPlayerName(a).localeCompare(getPlayerName(b))
+    )
+
+  function getAwardPlayerTeamName(player) {
+    const directName =
+      player?.team_name ||
+      player?.teamName ||
+      player?.team_short_name ||
+      player?.team?.name ||
+      player?.team?.short_name
+
+    if (directName) return directName
+
+    const fixtureTeam = selectedFixture?.teams?.find(
+      (team) => String(team.id) === String(player?.team_id || player?.teamId)
+    )
+
+    return fixtureTeam?.short_name || fixtureTeam?.name || 'Match squad'
+  }
+
+  // --------------------------------------------------
   // PAGE
   // --------------------------------------------------
 
@@ -1611,6 +1800,12 @@ async function confirmRunOut() {
                     value={selectedMatchId}
                     onChange={(event) => {
                       setSelectedMatchId(event.target.value)
+                      setAwardPromptedMatchId('')
+                      setAwardRecommendations([])
+                      setShowPlayerOfMatch(false)
+                      setAwardSelectionMode('recommended')
+                      setSelectedPlayerOfMatch('')
+                      setPlayerOfMatchSaved(false)
                       setOpeningStrikerId('')
                       setOpeningNonStrikerId('')
                       setOpeningBowlerId('')
@@ -3095,21 +3290,249 @@ async function confirmRunOut() {
               {inningsComplete &&
                 match.currentInnings === 2 && (
                   <section className="score-next-innings">
-
                     <div>
                       <span className="score-panel-eyebrow">
                         SECOND INNINGS COMPLETE
                       </span>
-
                       <h3>Both innings have been completed.</h3>
-
                       <p>
-                        The latest innings score is saved in the backend.
+                        The result is calculated. The match will be marked completed
+                        after the Player of the Match is selected.
                       </p>
                     </div>
 
+                    {scorecard?.playerOfMatch || scorecard?.player_of_match ||
+                      scorecard?.match?.playerOfMatch || scorecard?.match?.player_of_match ? (
+                      <div className="score-player-award-saved">
+                        <strong>🏆 Player of the Match</strong>
+                        <p>
+                          {getAwardRecommendationName(
+                            scorecard.playerOfMatch ||
+                            scorecard.player_of_match ||
+                            scorecard.match?.playerOfMatch ||
+                            scorecard.match?.player_of_match
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          className="score-text-button"
+                          onClick={() => loadPlayerOfMatchRecommendations(selectedMatchId)}
+                          disabled={awardLoading || awardSaving}
+                        >
+                          Change selection
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="score-primary-button"
+                        onClick={() => loadPlayerOfMatchRecommendations(selectedMatchId)}
+                        disabled={awardLoading || awardSaving}
+                      >
+                        {awardLoading ? 'Loading recommendations...' : 'Select Player of the Match'}
+                      </button>
+                    )}
                   </section>
                 )}
+
+              {showPlayerOfMatch && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="player-of-match-title"
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 1000,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '20px',
+                    background: 'rgba(5, 12, 25, 0.78)',
+                  }}
+                >
+                  <section
+                    className="score-panel"
+                    style={{
+                      width: 'min(680px, 100%)',
+                      maxHeight: '85vh',
+                      overflowY: 'auto',
+                      boxShadow: '0 24px 80px rgba(0,0,0,0.35)',
+                    }}
+                  >
+                    <div className="score-panel-heading">
+                      <div>
+                        <span className="score-panel-eyebrow">MATCH AWARD</span>
+                        <h3 id="player-of-match-title">🏆 Player of the Match</h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="score-text-button"
+                        onClick={() => setShowPlayerOfMatch(false)}
+                        disabled={awardSaving}
+                        aria-label="Close Player of the Match selection"
+                      >
+                        Close
+                      </button>
+                    </div>
+
+                    <p>Select the player who made the greatest overall contribution.</p>
+
+                    {awardLoading && <p>Calculating player recommendations...</p>}
+                    {awardError && <p className="score-error">{awardError}</p>}
+
+                    {!awardLoading && awardRecommendations.length === 0 && !awardError && (
+                      <p>No recommendations are available. Please retry.</p>
+                    )}
+
+                    <div
+                      className="score-choice-row"
+                      style={{ margin: '16px 0' }}
+                    >
+                      <button
+                        type="button"
+                        className={
+                          awardSelectionMode === 'recommended'
+                            ? 'score-choice active'
+                            : 'score-choice'
+                        }
+                        onClick={() => {
+                          setAwardSelectionMode('recommended')
+                          setSelectedPlayerOfMatch(
+                            getAwardRecommendationPlayerId(awardRecommendations[0])
+                          )
+                        }}
+                        disabled={awardSaving || awardLoading}
+                      >
+                        Recommended
+                      </button>
+                      <button
+                        type="button"
+                        className={
+                          awardSelectionMode === 'manual'
+                            ? 'score-choice active'
+                            : 'score-choice'
+                        }
+                        onClick={() => {
+                          setAwardSelectionMode('manual')
+                          setSelectedPlayerOfMatch('')
+                        }}
+                        disabled={awardSaving || awardLoading}
+                      >
+                        Select manually
+                      </button>
+                    </div>
+
+                    {awardSelectionMode === 'manual' && (
+                      <label style={{ display: 'block', margin: '14px 0' }}>
+                        Choose a player from either match squad
+                        <select
+                          value={selectedPlayerOfMatch}
+                          onChange={(event) =>
+                            setSelectedPlayerOfMatch(event.target.value)
+                          }
+                          disabled={awardSaving || manualAwardPlayers.length === 0}
+                          style={{ width: '100%', marginTop: '8px' }}
+                        >
+                          <option value="">Select a player</option>
+                          {manualAwardPlayers.map((player) => {
+                            const playerId = getMatchSquadPlayerId(player)
+                            return (
+                              <option key={playerId} value={playerId}>
+                                {getPlayerName(player)} — {getAwardPlayerTeamName(player)}
+                              </option>
+                            )
+                          })}
+                        </select>
+                        {manualAwardPlayers.length === 0 && (
+                          <small>No match-squad players were returned by the scorecard.</small>
+                        )}
+                      </label>
+                    )}
+
+                    {awardSelectionMode === 'recommended' && (
+                    <div className="score-player-award-list">
+                      {awardRecommendations.map((player, index) => {
+                        const playerId = getAwardRecommendationPlayerId(player)
+                        const playerName = getAwardRecommendationName(player)
+                        const recommendationTeam = getAwardRecommendationTeam(player)
+                        const matchingSquadPlayer = manualAwardPlayers.find(
+                          (squadPlayer) =>
+                            getMatchSquadPlayerId(squadPlayer) === playerId
+                        )
+                        const teamName =
+                          recommendationTeam ||
+                          (matchingSquadPlayer
+                            ? getAwardPlayerTeamName(matchingSquadPlayer)
+                            : '')
+                        const runs = getAwardRecommendationRuns(player)
+                        const wickets = getAwardRecommendationWickets(player)
+                        const explanation = getAwardRecommendationExplanation(player)
+
+                        return (
+                          <label
+                            key={playerId || index}
+                            className="score-player-award-option"
+                            style={{
+                              display: 'block',
+                              padding: '14px',
+                              margin: '10px 0',
+                              border: selectedPlayerOfMatch === playerId
+                                ? '2px solid var(--red, #e63946)'
+                                : '1px solid rgba(120,130,150,0.3)',
+                              borderRadius: '12px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <span style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+                              <input
+                                type="radio"
+                                name="playerOfMatch"
+                                value={playerId}
+                                checked={selectedPlayerOfMatch === playerId}
+                                onChange={() => setSelectedPlayerOfMatch(playerId)}
+                                disabled={awardSaving || !playerId}
+                              />
+                              <span style={{ flex: 1 }}>
+                                <strong>{index + 1}. {playerName}</strong>
+                                {teamName && <span style={{ display: 'block', opacity: 0.75 }}>{teamName}</span>}
+                                <span style={{ display: 'block', marginTop: '6px' }}>
+                                  {runs} runs · {wickets} wickets
+                                </span>
+                                {explanation && <small style={{ display: 'block', marginTop: '6px' }}>{explanation}</small>}
+                              </span>
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    )}
+
+                    <div className="score-history-actions" style={{ marginTop: '18px' }}>
+                      <button
+                        type="button"
+                        className="score-primary-button"
+                        onClick={handleSelectPlayerOfMatch}
+                        disabled={awardLoading || awardSaving || !selectedPlayerOfMatch}
+                      >
+                        {awardSaving
+                          ? 'Saving...'
+                          : awardSelectionMode === 'manual'
+                            ? 'Confirm manual selection'
+                            : 'Confirm Player of the Match'}
+                      </button>
+                      <button
+                        type="button"
+                        className="score-undo-button"
+                        onClick={() => loadPlayerOfMatchRecommendations(selectedMatchId)}
+                        disabled={awardLoading || awardSaving}
+                      >
+                        Retry recommendations
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )}
 
             </>
           )}

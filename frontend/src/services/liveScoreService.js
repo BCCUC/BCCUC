@@ -203,3 +203,20 @@ export async function redoScoringEvent(inningsId) {
     { method: 'POST' }
   )
 }
+
+export const getPlayerOfMatchRecommendations = (matchId) =>
+  apiRequest(
+    `/scores/matches/${encodeURIComponent(matchId)}/award-recommendations`
+  );
+
+export const selectPlayerOfMatch = (matchId, playerId, selectionNotes = "") =>
+  apiRequest(
+    `/scores/matches/${encodeURIComponent(matchId)}/player-of-match`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        playerId,
+        selectionNotes,
+      }),
+    }
+  );
