@@ -44,7 +44,7 @@ const HOME_CONTENT = {
    CHANGE THIS TO YOUR INSTAGRAM URL
 ===================================== */
 
-const INSTAGRAM_LINK = 'https://www.instagram.com/unity_complex_premiere_league/'
+const INSTAGRAM_LINK = 'https://www.instagram.com/unity_complex_premier_league/'
 
 /* =====================================
    POSTER SLIDES
@@ -200,7 +200,7 @@ function InstagramStrip() {
   return (
     <section className="lp-instagram-section">
       <a
-        href={"https://www.instagram.com/unity_complex_premiere_league/"}
+        href={"https://www.instagram.com/unity_complex_premier_league/"}
         target="_blank"
         rel="noopener noreferrer"
         className="lp-instagram-strip"
