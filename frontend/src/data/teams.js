@@ -3,7 +3,7 @@ const teams = [
   {
     id: 'friendship-warriors',
     name: 'Unity Friendship Warriors',
-    logo: '/teams/unity-friendship-warriors.png',
+    logo: '/images/teams/unity-friendship-warriors.png',
     primary: '#38BDF8',
     banner: '#075985',
     accent: '#FACC15',

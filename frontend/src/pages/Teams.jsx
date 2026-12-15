@@ -8,7 +8,7 @@ import './Teams.css'
 
 function getTeamTheme(team) {
   return teamsTheme.find(
-    (item) =>
+    (item) => item.id === team.id ||
       item.name.trim().toLowerCase() ===
       (team.name || '').trim().toLowerCase()
   ) || {}
@@ -117,7 +117,9 @@ function Teams() {
             {teams.map((team) => {
               const theme = getTeamTheme(team)
               const captainName = getPlayerName(team.captain)
-              const logo = team.logo_url || theme.logo
+              const logo = theme.logo || team.logo_url || team.logo
+
+              console.log(team.name, theme.logo, logo)
 
               return (
                 <Link
