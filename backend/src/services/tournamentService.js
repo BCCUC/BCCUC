@@ -59,7 +59,12 @@ const getTournaments = async ({
        t.end_date,
        t.status,
        t.description,
-       COUNT(m.id)::int AS total_matches,
+(
+  SELECT COUNT(*)::int
+  FROM tournament_teams tt
+  WHERE tt.tournament_id = t.id
+) AS total_teams,
+COUNT(m.id)::int AS total_matches,
        COUNT(m.id) FILTER (WHERE m.status = 'scheduled')::int
          AS scheduled_matches,
        COUNT(m.id) FILTER (WHERE m.status = 'in_progress')::int
