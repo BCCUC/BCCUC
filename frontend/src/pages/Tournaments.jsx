@@ -233,7 +233,7 @@ function Tournaments() {
     shortName: tournament.short_name || tournament.name,
     category: formatStatus(tournament.tournament_type),
     format: tournament.match_format || `${tournament.overs_per_innings} overs`,
-    teams: '—',
+    teams: `${Number(tournament.total_teams) || 0} Teams`,
     season: tournament.season_name || '—',
     status: formatStatus(tournament.status),
     description: tournament.description || 'Explore this BCCUC competition.',

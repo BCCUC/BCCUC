@@ -1,5 +1,10 @@
 const { pool } = require("../config/db");
 
+const {
+  syncTournamentKnockoutFixtures,
+  clearTournamentKnockoutAssignmentsAfterUndo,
+} = require("./tournamentService");
+
 /*
 |--------------------------------------------------------------------------
 | Scoring constants
@@ -2126,15 +2131,21 @@ const selectPlayerOfMatch = async ({
   }
 
   return withTransaction(async (client) => {
-    const matchResult = await client.query(
-      `
-        SELECT id, status, winner_team_id
-        FROM matches
-        WHERE id = $1
-        FOR UPDATE
-      `,
-      [matchId]
-    );
+   const matchResult = await client.query(
+  `
+    SELECT
+      id,
+      tournament_id,
+      match_type,
+      match_number,
+      status,
+      winner_team_id
+    FROM matches
+    WHERE id = $1
+    FOR UPDATE
+  `,
+  [matchId]
+);
 
     if (matchResult.rowCount === 0) {
       throw new Error("Match was not found.");
@@ -2268,6 +2279,28 @@ const selectPlayerOfMatch = async ({
       );
 
       finalMatchStatus = completedMatchResult.rows[0].status;
+
+      // Automatically populate knockout fixtures after a match is completed.
+// This runs inside the same transaction as the POTM award and match update.
+if (
+  finalMatchStatus === "completed" &&
+  match.match_type === "league"
+) {
+  await syncTournamentKnockoutFixtures(
+    match.tournament_id,
+    client
+  );
+}
+
+if (
+  finalMatchStatus === "completed" &&
+  match.match_type === "semi_final"
+) {
+  await syncTournamentKnockoutFixtures(
+    match.tournament_id,
+    client
+  );
+}
 
       await client.query(
         `
@@ -4687,6 +4720,12 @@ WHERE d.innings_id = $1
 
         // Restore the previous match result when this event calculated one.
     if (previousMatchState) {
+
+      // Remove downstream knockout assignments before reversing this result.
+await clearTournamentKnockoutAssignmentsAfterUndo(
+  current.match_id,
+  client
+);
   // Undoing the event that produced the result also removes
   // the POTM award and reopens the match.
   await client.query(

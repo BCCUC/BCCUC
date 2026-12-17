@@ -59,7 +59,12 @@ const getTournaments = async ({
        t.end_date,
        t.status,
        t.description,
-       COUNT(m.id)::int AS total_matches,
+(
+  SELECT COUNT(*)::int
+  FROM tournament_teams tt
+  WHERE tt.tournament_id = t.id
+) AS total_teams,
+COUNT(m.id)::int AS total_matches,
        COUNT(m.id) FILTER (WHERE m.status = 'scheduled')::int
          AS scheduled_matches,
        COUNT(m.id) FILTER (WHERE m.status = 'in_progress')::int
@@ -293,8 +298,8 @@ WHERE mt.match_id = m.id
   };
 };
 
-const getTournamentStandings = async (identifier) => {
-  const tournamentResult = await pool.query(
+const getTournamentStandings = async (identifier, client = pool) => {
+  const tournamentResult = await client.query(
     `SELECT
        id,
        name,
@@ -312,7 +317,7 @@ const getTournamentStandings = async (identifier) => {
 
   const tournament = tournamentResult.rows[0];
 
-  const standingsResult = await pool.query(
+  const standingsResult = await client.query(
     `WITH participants AS (
        SELECT
          tt.team_id,
@@ -518,8 +523,172 @@ const getTournamentStandings = async (identifier) => {
   };
 };
 
+const syncTournamentKnockoutFixtures = async (identifier, client = pool) => {
+  const tournamentResult = await client.query(
+    `SELECT id, name
+     FROM tournaments
+     WHERE id::text = $1
+     LIMIT 1`,
+    [identifier]
+  );
+
+  if (tournamentResult.rows.length === 0) {
+    return null;
+  }
+
+  const tournamentId = tournamentResult.rows[0].id;
+
+  // Only synchronize tournaments with the expected knockout fixtures.
+  const fixturesResult = await client.query(
+    `SELECT id, match_number, match_type, status, winner_team_id
+     FROM matches
+     WHERE tournament_id = $1
+       AND match_number IN (25, 26, 27)
+     ORDER BY match_number`,
+    [tournamentId]
+  );
+
+  if (fixturesResult.rows.length !== 3) {
+    return {
+      synchronized: false,
+      reason: "Expected knockout fixtures 25, 26 and 27 were not found.",
+    };
+  }
+
+  const fixtures = new Map(
+    fixturesResult.rows.map((fixture) => [
+      Number(fixture.match_number),
+      fixture,
+    ])
+  );
+
+  // Do not overwrite knockout fixtures that have already started.
+  const leagueProgress = await client.query(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (
+         WHERE status = 'completed'
+       )::int AS completed
+     FROM matches
+     WHERE tournament_id = $1
+       AND match_type = 'league'`,
+    [tournamentId]
+  );
+
+  const { total, completed } = leagueProgress.rows[0];
+
+  if (total !== 24 || completed !== 24) {
+    return {
+      synchronized: false,
+      reason: "All 24 league matches must be completed first.",
+    };
+  }
+
+  // Calculate group standings using the existing standings service.
+  const standings = await getTournamentStandings(tournamentId, client);
+
+  const groupA = standings.groups.find(
+    (group) => group.groupName === "Group A"
+  );
+
+  const groupB = standings.groups.find(
+    (group) => group.groupName === "Group B"
+  );
+
+  if (
+    !groupA ||
+    !groupB ||
+    groupA.standings.length !== 4 ||
+    groupB.standings.length !== 4
+  ) {
+    throw new Error("Valid Group A and Group B standings are required.");
+  }
+
+  const semiFinal1 = fixtures.get(25);
+  const semiFinal2 = fixtures.get(26);
+  const final = fixtures.get(27);
+
+  const semiFinal1Teams = [
+    groupA.standings[0].teamId,
+    groupB.standings[1].teamId,
+  ];
+
+  const semiFinal2Teams = [
+    groupB.standings[0].teamId,
+    groupA.standings[1].teamId,
+  ];
+
+  const syncFixtureTeams = async (match, teamIds) => {
+    if (match.status !== "scheduled") {
+      return;
+    }
+
+    const existing = await client.query(
+      `SELECT team_id, team_role
+       FROM match_teams
+       WHERE match_id = $1`,
+      [match.id]
+    );
+
+    const existingIds = existing.rows
+      .map((row) => row.team_id)
+      .sort();
+
+    const expectedIds = [...teamIds].sort();
+
+    if (
+      existingIds.length === expectedIds.length &&
+      existingIds.every((id, index) => id === expectedIds[index])
+    ) {
+      return;
+    }
+
+    if (existingIds.length > 0) {
+      throw new Error(
+        `Knockout match ${match.match_number} already has different teams. Manual review is required.`
+      );
+    }
+
+    await client.query(
+      `INSERT INTO match_teams (match_id, team_id, team_role)
+       VALUES
+         ($1, $2, 'home'),
+         ($1, $3, 'away')`,
+      [match.id, teamIds[0], teamIds[1]]
+    );
+  };
+
+  await syncFixtureTeams(semiFinal1, semiFinal1Teams);
+  await syncFixtureTeams(semiFinal2, semiFinal2Teams);
+
+  // The final can only be populated after both semi-finals are completed.
+  if (
+    semiFinal1.status === "completed" &&
+    semiFinal2.status === "completed" &&
+    semiFinal1.winner_team_id &&
+    semiFinal2.winner_team_id
+  ) {
+    await syncFixtureTeams(final, [
+      semiFinal1.winner_team_id,
+      semiFinal2.winner_team_id,
+    ]);
+  }
+
+  return {
+    synchronized: true,
+    semiFinals: {
+      match25: semiFinal1Teams,
+      match26: semiFinal2Teams,
+    },
+    finalReady:
+      semiFinal1.status === "completed" &&
+      semiFinal2.status === "completed",
+  };
+};
+
 module.exports = {
   getTournaments,
   getTournamentByIdentifier,
   getTournamentStandings,
+  syncTournamentKnockoutFixtures,
 };
