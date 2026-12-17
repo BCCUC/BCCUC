@@ -1,80 +1,177 @@
+
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
-import './PlayerProfile.css'
+import teams from '../data/teams'
 import { getPlayerProfile } from '../services/playerService'
+import './PlayerProfile.css'
 
-// ==========================================
-// ROLE ICONS
-// ==========================================
+// --------------------------------------------------
+// HELPERS
+// --------------------------------------------------
 
-function getRoleIcons(role = '') {
-  const normalized = role.toLowerCase().replace(/[\s_-]/g, '')
+const DEFAULT_TEAM_COLOR = '#0878C9'
 
-  if (normalized.includes('wicketkeeper')) {
-    return ['gloves', 'bat']
-  }
-
-  if (normalized.includes('allrounder')) {
-    return ['bat', 'ball']
-  }
-
-  if (normalized.includes('batter')) {
-    return ['bat']
-  }
-
-  if (normalized.includes('bowler') || normalized.includes('spinner')) {
-    return ['ball']
-  }
-
-  return []
+function normalize(value = '') {
+  return String(value).toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 
-function RoleIcons({ role }) {
-  const icons = getRoleIcons(role)
-
-  if (!icons.length) return null
-
-  return (
-    <span className="pp-role-icons" aria-label={`${role} equipment`}>
-      {icons.map(type => (
-        <span
-          key={type}
-          className={`pp-role-icon pp-role-icon--${type}`}
-          title={type === 'bat' ? 'Batter' : type === 'ball' ? 'Bowler' : 'Wicketkeeper'}
-          aria-hidden="true"
-        >
-          {type === 'bat' && '🏏'}
-          {type === 'gloves' && '🧤'}
-          {type === 'ball' && <span className="pp-cricket-ball" />}
-        </span>
-      ))}
-    </span>
-  )
+function getPlayerTeam(player) {
+  return teams.find((team) => {
+    return (
+      normalize(team.name) === normalize(player.team_name) ||
+      normalize(team.id) === normalize(player.team_name) ||
+      normalize(team.name) === normalize(player.team_short_name)
+    )
+  })
 }
 
-// ==========================================
-// STAT CARD
-// ==========================================
+function formatStat(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  return Number(value).toLocaleString('en-IN')
+}
 
-function StatCard({ label, value, note }) {
+function formatDecimal(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  return Number(value).toFixed(2)
+}
+
+function getInitials(name = 'Player') {
+  return name
+    .replace(/\./g, '')
+    .split(' ')
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+}
+
+// --------------------------------------------------
+// REUSABLE STAT CARD
+// --------------------------------------------------
+
+function StatCard({ label, value, note, featured = false }) {
   return (
-    <article className="pp-stat-card">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{note}</small>
+    <article className={`pp-stat-card ${featured ? 'pp-stat-card-featured' : ''}`}>
+      <span className="pp-stat-label">{label}</span>
+      <strong className="pp-stat-value">{value ?? '—'}</strong>
+      {note && <small className="pp-stat-note">{note}</small>}
     </article>
   )
 }
 
-// ==========================================
-// MAIN PLAYER PROFILE
-// ==========================================
+// --------------------------------------------------
+// CRICKET PLAYER ARTWORK
+// Reusable SVG - no individual player image required
+// --------------------------------------------------
 
- function PlayerProfile() {
+function CricketArtwork({ color }) {
+  return (
+    <div className="pp-artwork">
+      <div className="pp-artwork-ring pp-artwork-ring-one" />
+      <div className="pp-artwork-ring pp-artwork-ring-two" />
+      <div className="pp-artwork-glow" />
+
+      <svg
+        className="pp-player-svg"
+        viewBox="0 0 420 480"
+        role="img"
+        aria-label="Illustration of a cricket batter"
+      >
+        <defs>
+          <linearGradient id="pp-jersey" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor={color} />
+            <stop offset="100%" stopColor="#10264D" />
+          </linearGradient>
+          <linearGradient id="pp-bat" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#E8C58A" />
+            <stop offset="100%" stopColor="#A66D37" />
+          </linearGradient>
+        </defs>
+
+        <ellipse cx="212" cy="442" rx="142" ry="18" fill="#020817" opacity=".5" />
+
+        {/* Bat */}
+        <g transform="rotate(23 300 210)">
+          <rect x="290" y="54" width="19" height="245" rx="8" fill="url(#pp-bat)" />
+          <rect x="291" y="43" width="17" height="48" rx="7" fill="#242C3B" />
+          <path d="M290 296 L309 296 L321 367 Q300 382 278 367 Z" fill="#C18B51" />
+          <path d="M294 100 L305 100 L305 278 L294 278 Z" fill="#F7D9A8" opacity=".35" />
+        </g>
+
+        {/* Legs */}
+        <path d="M165 310 L225 310 L210 424 L165 424 L151 365 Z" fill="#182C4E" />
+        <path d="M225 306 L273 317 L291 414 L249 430 L216 365 Z" fill="#243B61" />
+        <path d="M164 407 L213 407 L211 445 L143 445 Q137 430 164 407Z" fill="#E9EDF5" />
+        <path d="M249 409 L291 402 L319 442 L252 449 Q235 432 249 409Z" fill="#E9EDF5" />
+
+        {/* Body */}
+        <path
+          d="M150 144 Q180 117 224 128 L270 151 L287 267 L263 329
+             Q210 354 148 323 L130 250 Z"
+          fill="url(#pp-jersey)"
+          stroke="#FFFFFF"
+          strokeOpacity=".16"
+          strokeWidth="3"
+        />
+
+        {/* Jersey details */}
+        <path d="M183 139 L210 177 L238 137" fill="none" stroke="#FFFFFF" strokeOpacity=".65" strokeWidth="5" />
+        <path d="M145 210 L270 210" stroke="#FFFFFF" strokeOpacity=".12" strokeWidth="3" />
+        <path d="M157 269 L265 269" stroke="#FFFFFF" strokeOpacity=".12" strokeWidth="3" />
+
+        {/* Neck */}
+        <path d="M183 111 L185 145 Q207 165 229 142 L226 107 Z" fill="#B97953" />
+
+        {/* Head */}
+        <path
+          d="M164 59 Q170 20 210 23 Q253 26 254 72
+             L246 111 Q229 140 204 135 Q172 126 164 91 Z"
+          fill="#B97953"
+        />
+
+        {/* Helmet */}
+        <path d="M154 73 Q148 14 205 10 Q264 10 267 70 L249 76
+                 Q239 42 207 41 Q176 43 168 77 Z"
+              fill="#182943" />
+        <path d="M155 68 L267 68 L285 88 L252 94 L165 87 Z"
+              fill="#A9B9D0" />
+        <path d="M165 87 L248 93" stroke="#FFFFFF" strokeOpacity=".6" strokeWidth="3" />
+
+        {/* Arms */}
+        <path d="M146 155 Q119 164 107 209 L76 274
+                 Q73 291 89 297 L111 285 L153 225 L177 179 Z"
+              fill="#B97953" />
+        <path d="M259 157 Q291 158 305 191 L330 229
+                 Q340 247 323 257 L304 247 L268 211 L244 179 Z"
+              fill="#B97953" />
+
+        {/* Gloves */}
+        <path d="M70 265 Q82 252 105 269 L113 286 L92 310
+                 Q67 305 62 287 Z"
+              fill="#E8EDF5" />
+        <path d="M312 231 Q331 222 344 240 L349 258 L327 271
+                 Q306 265 303 248 Z"
+              fill="#E8EDF5" />
+
+        {/* Bat grip */}
+        <path d="M329 242 L346 250" stroke="#D6DEE9" strokeWidth="7" strokeLinecap="round" />
+      </svg>
+
+      <span className="pp-artwork-caption">BCCUC • CRICKET</span>
+    </div>
+  )
+}
+
+// --------------------------------------------------
+// MAIN PLAYER PROFILE
+// --------------------------------------------------
+
+function PlayerProfile() {
   const { id } = useParams()
-  const [activeTab, setActiveTab] = useState('batting')
+
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -112,9 +209,9 @@ function StatCard({ label, value, note }) {
 
   if (loading) {
     return (
-      <div className="pp-page pp-not-found">
+      <div className="pp-page pp-state-page">
         <Navbar />
-        <main className="pp-not-found-content">
+        <main className="pp-state-content">
           <span className="pp-kicker">BCCUC PLAYER PROFILE</span>
           <h1>Loading player profile...</h1>
         </main>
@@ -123,15 +220,15 @@ function StatCard({ label, value, note }) {
     )
   }
 
-  if (error) {
+  if (error || !profile?.player) {
     return (
-      <div className="pp-page pp-not-found">
+      <div className="pp-page pp-state-page">
         <Navbar />
-        <main className="pp-not-found-content">
+        <main className="pp-state-content">
           <span className="pp-kicker">PLAYER PROFILE</span>
-          <h1>Unable to load profile.</h1>
-          <p>{error}</p>
-          <Link to="/players" className="pp-btn pp-btn-red">
+          <h1>{error ? 'Unable to load profile.' : 'Player not found.'}</h1>
+          <p>{error || "We couldn't find a player matching this profile."}</p>
+          <Link to="/players" className="pp-button pp-button-primary">
             Back to Players
           </Link>
         </main>
@@ -140,293 +237,189 @@ function StatCard({ label, value, note }) {
     )
   }
 
-  const player = profile?.player
-
-  if (!player) {
-    return (
-      <div className="pp-page pp-not-found">
-        <Navbar />
-        <main className="pp-not-found-content">
-          <span className="pp-kicker">PLAYER DIRECTORY</span>
-          <h1>Player not found.</h1>
-          <p>We couldn't find a player matching this profile.</p>
-          <Link to="/players" className="pp-btn pp-btn-red">
-            Back to Players
-          </Link>
-        </main>
-        <Footer />
-      </div>
-    )
-  }
-
+  const player = profile.player
   const career = profile.career || {}
-  const initials = (player.display_name || player.full_name || 'P')
-    .replace(/\./g, '')
-    .split(' ')
-    .filter(Boolean)
-    .map(part => part[0])
-    .join('')
-    .slice(0, 2)
+  const awards = profile.awards || {}
 
+  const team = getPlayerTeam(player)
+  const teamColor =
+    team?.id === 'brotherhood-xi'
+      ? '#228B22'
+      : team?.primary || DEFAULT_TEAM_COLOR
+
+  const teamName = player.team_name || player.team_short_name || 'Unassigned'
+  const playerName = player.full_name || player.display_name || 'Player'
   const role = player.role || 'Player'
-  const isBatting = activeTab === 'batting'
-
-  const formatStat = (value) =>
-    value == null ? '—' : Number(value).toLocaleString('en-IN')
-
-  const formatAverage = (value) =>
-    value == null ? '—' : Number(value).toFixed(2)
+  const initials = getInitials(playerName)
 
   const bestBowling = career.best_bowling
-    ? `${career.best_bowling.wickets}/${career.best_bowling.runsConceded}`
+    ? `${formatStat(career.best_bowling.wickets)}/${formatStat(career.best_bowling.runsConceded)}`
     : '—'
 
+  const battingStats = [
+    { label: 'Batting innings', value: formatStat(career.batting_innings), note: 'Innings played' },
+    { label: 'Total runs', value: formatStat(career.runs), note: 'Runs scored' },
+    { label: 'Balls faced', value: formatStat(career.balls_faced), note: 'Deliveries faced' },
+    { label: 'Highest score', value: formatStat(career.highest_score), note: 'Best individual score' },
+    { label: 'Batting average', value: formatDecimal(career.batting_average), note: 'Runs per dismissal' },
+    { label: 'Strike rate', value: formatDecimal(career.strike_rate), note: 'Runs per 100 balls' },
+    { label: 'Fours', value: formatStat(career.fours), note: 'Boundaries' },
+    { label: 'Sixes', value: formatStat(career.sixes), note: 'Maximums' },
+    { label: 'Half-centuries', value: formatStat(career.fifties), note: '50-run scores' },
+    { label: 'Centuries', value: formatStat(career.hundreds), note: '100-run scores' },
+    { label: 'Dismissals', value: formatStat(career.dismissals), note: 'Times dismissed' },
+  ]
+
+  const bowlingStats = [
+    { label: 'Bowling innings', value: formatStat(career.bowling_innings), note: 'Innings bowled' },
+    { label: 'Overs bowled', value: career.bowling_overs ?? '—', note: `${formatStat(career.bowling_legal_balls)} legal balls` },
+    { label: 'Wickets', value: formatStat(career.wickets), note: 'Wickets taken' },
+    { label: 'Runs conceded', value: formatStat(career.runs_conceded), note: 'Runs given away' },
+    { label: 'Economy rate', value: formatDecimal(career.economy), note: 'Runs per over' },
+    { label: 'Bowling average', value: formatDecimal(career.bowling_average), note: 'Runs per wicket' },
+    { label: 'Maidens', value: formatStat(career.maidens), note: 'Maiden overs' },
+    { label: 'Best bowling', value: bestBowling, note: 'Wickets / runs conceded' },
+  ]
+
+  const overviewStats = [
+    { label: 'Matches played', value: formatStat(career.matches), note: 'Career appearances' },
+    { label: 'Total runs', value: formatStat(career.runs), note: 'Career runs scored' },
+    { label: 'Total wickets', value: formatStat(career.wickets), note: 'Career wickets taken' },
+    { label: 'Batting average', value: formatDecimal(career.batting_average), note: 'Runs per dismissal' },
+    { label: 'Highest score', value: formatStat(career.highest_score), note: 'Best batting score' },
+    { label: 'Strike rate', value: formatDecimal(career.strike_rate), note: 'Runs per 100 balls' },
+  ]
+
   return (
-    <div className="pp-page">
+    <div
+      className="pp-page"
+      style={{
+        '--pp-team-color': teamColor,
+        '--pp-team-glow': `${teamColor}45`,
+      }}
+    >
       <Navbar />
 
       <main>
-
-        {/* HERO */}
+        {/* PLAYER HERO */}
 
         <section className="pp-hero">
-          <div className="pp-hero-glow" aria-hidden="true" />
+          <div className="pp-hero-pattern" aria-hidden="true" />
 
-          <div className="pp-container pp-hero-content">
-
+          <div className="pp-container pp-hero-inner">
             <Link to="/players" className="pp-back-link">
-              ← Back to Players
+              <span>←</span> Back to Players
             </Link>
 
-            <div className="pp-player-heading">
+            <div className="pp-hero-grid">
+              <div className="pp-hero-copy">
+                <span className="pp-kicker">BCCUC • PLAYER PROFILE</span>
 
-              <div className={`pp-avatar pp-avatar-${role.toLowerCase().replace(/[^a-z]+/g, '-')}`}>                {initials}
-              </div>
+                <h1 className="pp-player-name">{playerName}</h1>
 
-              <div className="pp-player-info">
-
-                <span className="pp-kicker">
-                  BCCUC PLAYER PROFILE
-                </span>
-
-                  <h1 className="pp-player-name">
-                  {player.full_name || player.display_name}
-                  <span>.</span>
-                </h1>
-
-                <p className="pp-player-meta">
-                  {player.team_name || player.team_short_name || 'Unassigned'}
-                  <i />
-                  {player.role}
-                </p>
+                <div className="pp-player-meta">
+                  <span className="pp-team-dot" />
+                  <span>{teamName}</span>
+                  <span className="pp-meta-divider" />
+                  <span>{role}</span>
+                </div>
 
                 <div className="pp-player-tags">
                   <span>Career Statistics</span>
-                  <span>Club Player</span>
+                  <span>Player ID: {String(player.id).slice(0, 8).toUpperCase()}</span>
                 </div>
 
+                <div className="pp-hero-team">
+                  {team?.logo && (
+                    <img
+                      src={team.logo}
+                      alt={`${team.name} logo`}
+                      className="pp-team-logo"
+                    />
+                  )}
+                  <div>
+                    <small>REPRESENTING</small>
+                    <strong>{teamName}</strong>
+                  </div>
+                </div>
               </div>
 
-              <div className="pp-hero-right">
-
-                <div className="pp-equipment-display">
-                  <RoleIcons role={player.role} />
-                </div>
-
-                <div className="pp-player-number">
-                  <span>PLAYER RECORD</span>
-                  <strong>{player.id.toUpperCase()}</strong>
-                </div>
-
+              <div className="pp-hero-visual">
+                <CricketArtwork color={teamColor} />
+                <div className="pp-hero-initials">{initials}</div>
               </div>
-
             </div>
           </div>
         </section>
 
-        {/* SEASON OVERVIEW */}
+        <div className="pp-container pp-content">
+          {/* CAREER OVERVIEW */}
 
-        <section className="pp-container pp-content">
-
-          <div className="pp-section-heading">
-            <div>
-              <span className="pp-kicker">SEASON OVERVIEW</span>
-              <h2>Numbers tell the story.</h2>
-            </div>
-
-            <span className="pp-season">
-              All Tournaments
-            </span>
-          </div>
-
-          <div className="pp-overview-grid">
-
-            <StatCard
-              label="Matches played"
-              value={career.matches}
-              note="Appearances"
-            />
-
-            <StatCard
-              label="Total runs"
-              value={formatStat(career.runs)}
-              note="Runs scored"
-            />
-
-            <StatCard
-              label="Batting average"
-              value={formatAverage(career.batting_average)}
-              note="Runs per dismissal"
-            />
-
-            <StatCard
-              label="Wickets"
-              value={formatStat(career.wickets)}
-              note="Wickets taken"
-            />
-
-          </div>
-
-          {/* BATTING AND BOWLING */}
-
-          <section className="pp-performance">
-
-            <div className="pp-section-heading pp-performance-heading">
-
+          <section className="pp-section">
+            <div className="pp-section-heading">
               <div>
-                <span className="pp-kicker">
-                  PERFORMANCE BREAKDOWN
-                </span>
-                <h2>On the field.</h2>
+                <span className="pp-kicker">CAREER SUMMARY</span>
+                <h2>Career Overview</h2>
+                <p>Your overall performance across all tournaments and seasons.</p>
               </div>
-
-              <div className="pp-toggle" role="tablist" aria-label="Performance type">
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isBatting}
-                  className={isBatting ? 'is-on' : ''}
-                  onClick={() => setActiveTab('batting')}
-                >
-                  Batting
-                </button>
-
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={!isBatting}
-                  className={!isBatting ? 'is-on' : ''}
-                  onClick={() => setActiveTab('bowling')}
-                >
-                  Bowling
-                </button>
-
-              </div>
+              <span className="pp-section-index">01</span>
             </div>
 
-            {isBatting ? (
-
-                           <div className="pp-detail-grid">
-
-                <article className="pp-feature-stat">
-                  <span>Total runs</span>
-                  <strong>{formatStat(career.runs)}</strong>
-                  <small>Career runs scored</small>
-                </article>
-
-                <div className="pp-detail-list">
-
-                  <div>
-                    <span>Highest score</span>
-                    <strong>{formatStat(career.highest_score)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Batting average</span>
-                    <strong>{formatAverage(career.batting_average)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Strike rate</span>
-                    <strong>{formatAverage(career.strike_rate)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Half-centuries</span>
-                    <strong>{formatStat(career.fifties)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Centuries</span>
-                    <strong>{formatStat(career.hundreds)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Fours</span>
-                    <strong>{formatStat(career.fours)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Sixes</span>
-                    <strong>{formatStat(career.sixes)}</strong>
-                  </div>
-
-                </div>
-              </div>
-
-            ) : (
-
-              <div className="pp-detail-grid">
-
-                <article className="pp-feature-stat pp-feature-green">
-                  <span>Total wickets</span>
-                  <strong>{formatStat(career.wickets)}</strong>
-                  <small>Career wickets taken</small>
-                </article>
-
-                <div className="pp-detail-list">
-
-                  <div>
-                    <span>Best bowling</span>
-                    <strong>{bestBowling}</strong>
-                  </div>
-
-                  <div>
-                    <span>Economy rate</span>
-                    <strong>{formatAverage(career.economy)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Bowling average</span>
-                    <strong>{formatAverage(career.bowling_average)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Overs bowled</span>
-                    <strong>{career.bowling_overs || '0.0'}</strong>
-                  </div>
-
-                  <div>
-                    <span>Matches played</span>
-                    <strong>{formatStat(career.matches)}</strong>
-                  </div>
-
-                </div>
-              </div>
-            )}
-
+            <div className="pp-stats-grid pp-overview-grid">
+              {overviewStats.map((stat) => (
+                <StatCard key={stat.label} {...stat} featured />
+              ))}
+            </div>
           </section>
 
-                   {/* TOURNAMENT PERFORMANCE */}
+          {/* BATTING STATISTICS */}
 
-          <section className="pp-recent">
+          <section className="pp-section">
+            <div className="pp-section-heading">
+              <div>
+                <span className="pp-kicker">WITH THE BAT</span>
+                <h2>Batting Statistics</h2>
+                <p>A complete breakdown of the player's batting record.</p>
+              </div>
+              <span className="pp-section-index">02</span>
+            </div>
 
+            <div className="pp-stats-grid">
+              {battingStats.map((stat) => (
+                <StatCard key={stat.label} {...stat} />
+              ))}
+            </div>
+          </section>
+
+          {/* BOWLING STATISTICS */}
+
+          <section className="pp-section">
+            <div className="pp-section-heading">
+              <div>
+                <span className="pp-kicker">WITH THE BALL</span>
+                <h2>Bowling Statistics</h2>
+                <p>A complete breakdown of the player's bowling record.</p>
+              </div>
+              <span className="pp-section-index">03</span>
+            </div>
+
+            <div className="pp-stats-grid">
+              {bowlingStats.map((stat) => (
+                <StatCard key={stat.label} {...stat} />
+              ))}
+            </div>
+          </section>
+
+          {/* TOURNAMENT PERFORMANCE */}
+
+          <section className="pp-section">
             <div className="pp-section-heading">
               <div>
                 <span className="pp-kicker">TOURNAMENT RECORD</span>
-                <h2>Across the tournaments.</h2>
+                <h2>Tournament Performance</h2>
+                <p>Performance across individual tournaments.</p>
               </div>
+              <span className="pp-section-index">04</span>
             </div>
 
             <div className="pp-table-wrap">
@@ -441,17 +434,16 @@ function StatCard({ label, value, note }) {
                     <th>Average</th>
                   </tr>
                 </thead>
-
                 <tbody>
                   {profile.tournaments?.length > 0 ? (
-                    profile.tournaments.map((item) => (
-                      <tr key={item.tournament_id}>
-                        <td>{item.tournament_name}</td>
+                    profile.tournaments.map((item, index) => (
+                      <tr key={item.tournament_id || index}>
+                        <td>{item.tournament_name || '—'}</td>
                         <td>{item.season_name || '—'}</td>
                         <td>{formatStat(item.matches)}</td>
                         <td>{formatStat(item.runs)}</td>
                         <td>{formatStat(item.wickets)}</td>
-                        <td>{formatAverage(item.batting_average)}</td>
+                        <td>{formatDecimal(item.batting_average)}</td>
                       </tr>
                     ))
                   ) : (
@@ -466,13 +458,14 @@ function StatCard({ label, value, note }) {
 
           {/* SEASON PERFORMANCE */}
 
-          <section className="pp-recent">
-
+          <section className="pp-section">
             <div className="pp-section-heading">
               <div>
                 <span className="pp-kicker">SEASON RECORD</span>
-                <h2>Performance by season.</h2>
+                <h2>Season Performance</h2>
+                <p>Career performance grouped by season.</p>
               </div>
+              <span className="pp-section-index">05</span>
             </div>
 
             <div className="pp-table-wrap">
@@ -486,16 +479,15 @@ function StatCard({ label, value, note }) {
                     <th>Batting Average</th>
                   </tr>
                 </thead>
-
                 <tbody>
                   {profile.seasons?.length > 0 ? (
-                    profile.seasons.map((item) => (
-                      <tr key={item.season_name}>
+                    profile.seasons.map((item, index) => (
+                      <tr key={`${item.season_name}-${index}`}>
                         <td>{item.season_name || '—'}</td>
                         <td>{formatStat(item.matches)}</td>
                         <td>{formatStat(item.runs)}</td>
                         <td>{formatStat(item.wickets)}</td>
-                        <td>{formatAverage(item.batting_average)}</td>
+                        <td>{formatDecimal(item.batting_average)}</td>
                       </tr>
                     ))
                   ) : (
@@ -510,42 +502,40 @@ function StatCard({ label, value, note }) {
 
           {/* CAREER AWARDS */}
 
-          <section className="pp-recent">
-
+          <section className="pp-section">
             <div className="pp-section-heading">
               <div>
                 <span className="pp-kicker">CAREER HONOURS</span>
-                <h2>Recognition earned.</h2>
+                <h2>Career Awards</h2>
+                <p>Recognition earned throughout the player's career.</p>
               </div>
+              <span className="pp-section-index">06</span>
             </div>
 
-            <div className="pp-overview-grid">
+            <div className="pp-stats-grid pp-awards-grid">
               <StatCard
                 label="Player of the Match"
-                value={formatStat(profile.awards?.player_of_match)}
+                value={formatStat(awards.player_of_match)}
                 note="Match awards"
               />
-
               <StatCard
                 label="Player of the Series"
-                value={formatStat(profile.awards?.player_of_series)}
+                value={formatStat(awards.player_of_series)}
                 note="Tournament awards"
               />
-
               <StatCard
                 label="Best Batsman"
-                value={formatStat(profile.awards?.best_batsman)}
+                value={formatStat(awards.best_batsman)}
                 note="Tournament awards"
               />
-
               <StatCard
                 label="Best Bowler"
-                value={formatStat(profile.awards?.best_bowler)}
+                value={formatStat(awards.best_bowler)}
                 note="Tournament awards"
               />
             </div>
 
-            <div className="pp-table-wrap">
+            <div className="pp-table-wrap pp-award-table">
               <table className="pp-table">
                 <thead>
                   <tr>
@@ -556,12 +546,11 @@ function StatCard({ label, value, note }) {
                     <th>Best Bowler</th>
                   </tr>
                 </thead>
-
                 <tbody>
                   {profile.awardBreakdown?.length > 0 ? (
-                    profile.awardBreakdown.map((item) => (
-                      <tr key={item.tournament_id}>
-                        <td>{item.tournament_name}</td>
+                    profile.awardBreakdown.map((item, index) => (
+                      <tr key={item.tournament_id || index}>
+                        <td>{item.tournament_name || '—'}</td>
                         <td>{formatStat(item.player_of_match)}</td>
                         <td>{formatStat(item.player_of_series)}</td>
                         <td>{formatStat(item.best_batsman)}</td>
@@ -578,21 +567,17 @@ function StatCard({ label, value, note }) {
             </div>
           </section>
 
-          {/* BOTTOM BUTTONS */}
+          {/* BOTTOM ACTIONS */}
 
           <div className="pp-bottom-actions">
-
-            <Link to="/players" className="pp-btn pp-btn-outline">
+            <Link to="/players" className="pp-button pp-button-outline">
               ← Back to Players
             </Link>
-
-            <Link to="/live-scores" className="pp-btn pp-btn-red">
-              Explore live scores →
+            <Link to="/live-scores" className="pp-button pp-button-primary">
+              Explore Live Scores →
             </Link>
-
           </div>
-
-        </section>
+        </div>
       </main>
 
       <Footer />
