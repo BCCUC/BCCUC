@@ -24,16 +24,24 @@ Module._load = function (request, parent, isMain) {
     return { pool };
   }
 
+  if (
+    request === "../services/playerService" &&
+    parent?.filename?.endsWith("tournamentController.js")
+  ) {
+    return {
+      getSeasonRankings: async () => [],
+    };
+  }
+
   return originalLoad.call(this, request, parent, isMain);
 };
 
+// Load the real tournament service, controller and routes.
 const tournamentService = require("../services/tournamentService");
-
-Module._load = originalLoad;
-
-// Load the real controller and routes.
 const tournamentController = require("../controllers/tournamentController");
 const tournamentRoutes = require("../routes/tournamentRoutes");
+
+Module._load = originalLoad;
 
 const {
   getTournaments,
@@ -620,9 +628,10 @@ test("tournament routes expose only the intended GET endpoints", () => {
       methods: Object.keys(layer.route.methods),
     }));
 
-  assert.deepEqual(registeredRoutes, [
+  assert.deepStrictEqual(registeredRoutes, [
     { path: "/:tournamentId/standings", methods: ["get"] },
     { path: "/", methods: ["get"] },
+    { path: "/rankings", methods: ["get"] },
     { path: "/:tournamentId", methods: ["get"] },
   ]);
 });
