@@ -149,6 +149,7 @@ function ScoreEntry() {
   const [selectedOversPerInnings, setSelectedOversPerInnings] = useState('4')
 
   const [deliveryHistory, setDeliveryHistory] = useState([]);
+  const [showAllDeliveries, setShowAllDeliveries] = useState(false)
 
   const [isResumeLoading, setIsResumeLoading] = useState(false)
   const [resumeError, setResumeError] = useState('')
@@ -3188,43 +3189,58 @@ async function confirmRunOut() {
                     </div>
 
                     <div className="delivery-history">
-  {deliveryHistory.length === 0 ? (
-    <p>No deliveries recorded yet.</p>
-  ) : (
-    [...deliveryHistory].reverse().map((delivery) => (
-      <div
-        className="delivery-history-item"
-        key={delivery.id}
-      >
-        <span>
-          {delivery.overNumber}.{delivery.ballInOver}
-        </span>
+                      {deliveryHistory.length === 0 ? (
+                        <p>No deliveries recorded yet.</p>
+                      ) : (
+                        (showAllDeliveries
+                          ? [...deliveryHistory].reverse()
+                          : [...deliveryHistory].slice(-10).reverse()
+                        ).map((delivery) => (
+                          <div
+                            className="delivery-history-item"
+                            key={delivery.id}
+                          >
+                            <span className="delivery-ball-number">
+                              {delivery.overNumber}.{delivery.ballInOver}
+                            </span>
 
-        <strong>
-  {getDeliveryDisplay(delivery)}
-</strong>
+                            <strong className="delivery-result">
+                              {getDeliveryDisplay(delivery)}
+                            </strong>
 
-        <span>
-          {delivery.bowler_name || "Bowler"} to{" "}
-          {delivery.striker_name || "Batter"}
-        </span>
+                            <span className="delivery-batter-bowler">
+                              {delivery.bowler_name || 'Bowler'} to{' '}
+                              {delivery.striker_name || 'Batter'}
+                            </span>
 
-        {delivery.dismissalType && (
-          <span>
-            {delivery.dismissalType.replaceAll("_", " ")}
-            {delivery.dismissed_player_name
-              ? `: ${delivery.dismissed_player_name}`
-              : ""}
-          </span>
-        )}
+                            {(delivery.dismissalType || delivery.dismissal_type) && (
+                              <span className="delivery-dismissal">
+                                {(delivery.dismissalType || delivery.dismissal_type).replaceAll('_', ' ')}
+                                {delivery.dismissed_player_name
+                                  ? `: ${delivery.dismissed_player_name}`
+                                  : ''}
+                              </span>
+                            )}
 
-        {delivery.isPowerPlayDelivery && (
-          <span>Power Play</span>
-        )}
-      </div>
-    ))
-  )}
-</div>
+                            {delivery.isPowerPlayDelivery && (
+                              <span className="delivery-powerplay">Power Play</span>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    {deliveryHistory.length > 10 && (
+                      <button
+                        type="button"
+                        className="delivery-show-more"
+                        onClick={() => setShowAllDeliveries((current) => !current)}
+                      >
+                        {showAllDeliveries
+                          ? 'Show latest 10'
+                          : `Show More (${deliveryHistory.length - 10} older deliveries)`}
+                      </button>
+                    )}
 
                   </section>
 
