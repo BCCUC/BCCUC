@@ -380,13 +380,7 @@ const getTournamentStandings = async (identifier, client = pool) => {
       SELECT
         i.bowling_team_id AS team_id,
         SUM(i.total_runs)::bigint AS runs_conceded,
-        SUM(
-          CASE
-            WHEN i.wickets >= 10
-              THEN t.overs_per_innings * 6
-            ELSE i.legal_balls
-          END
-        )::bigint AS balls_bowled
+        SUM(i.legal_balls)::bigint AS balls_bowled
       FROM innings i
       JOIN matches m ON m.id = i.match_id
       JOIN tournaments t ON t.id = m.tournament_id
@@ -523,6 +517,115 @@ const getTournamentStandings = async (identifier, client = pool) => {
   };
 };
 
+const clearTournamentKnockoutAssignmentsAfterUndo = async (
+  matchId,
+  client = pool
+) => {
+  // Find the tournament and match type first.
+  const sourceResult = await client.query(
+    `
+      SELECT id, tournament_id, match_type
+      FROM matches
+      WHERE id = $1
+    `,
+    [matchId]
+  );
+
+  if (sourceResult.rowCount === 0) {
+    throw new Error("The match being undone was not found.");
+  }
+
+  const sourceMatch = sourceResult.rows[0];
+
+  // Only league and semi-final results affect downstream fixtures.
+  let downstreamMatchNumbers = [];
+
+  if (sourceMatch.match_type === "league") {
+    downstreamMatchNumbers = [25, 26, 27];
+  } else if (sourceMatch.match_type === "semi_final") {
+    downstreamMatchNumbers = [27];
+  } else {
+    return {
+      cleared: false,
+      reason: "This match has no downstream knockout assignments.",
+    };
+  }
+
+  // Use the same tournament-level lock as knockout synchronization.
+  await client.query(
+    `
+      SELECT pg_advisory_xact_lock(
+        hashtext('bccuc-knockout:' || $1::text),
+        0
+      )
+    `,
+    [sourceMatch.tournament_id]
+  );
+
+  // Lock affected downstream fixtures in a consistent order.
+  const downstreamResult = await client.query(
+    `
+      SELECT id, match_number, status
+      FROM matches
+      WHERE tournament_id = $1
+        AND match_number = ANY($2::int[])
+      ORDER BY match_number
+      FOR UPDATE
+    `,
+    [sourceMatch.tournament_id, downstreamMatchNumbers]
+  );
+
+  if (downstreamResult.rowCount !== downstreamMatchNumbers.length) {
+    throw new Error(
+      "One or more downstream knockout fixtures are missing. Undo was cancelled."
+    );
+  }
+
+  const downstreamMatches = downstreamResult.rows;
+  const downstreamIds = downstreamMatches.map((match) => match.id);
+
+  // Never remove teams from a fixture that has started or has innings.
+  const inningsResult = await client.query(
+    `
+      SELECT DISTINCT match_id
+      FROM innings
+      WHERE match_id = ANY($1::uuid[])
+    `,
+    [downstreamIds]
+  );
+
+  if (
+    inningsResult.rowCount > 0 ||
+    downstreamMatches.some((match) => match.status !== "scheduled")
+  ) {
+    throw new Error(
+      "A downstream knockout match has already started or finished. Undo was cancelled to protect its data."
+    );
+  }
+
+  // Remove automatically populated squads before removing team assignments.
+  await client.query(
+    `
+      DELETE FROM match_players
+      WHERE match_id = ANY($1::uuid[])
+    `,
+    [downstreamIds]
+  );
+
+  await client.query(
+    `
+      DELETE FROM match_teams
+      WHERE match_id = ANY($1::uuid[])
+    `,
+    [downstreamIds]
+  );
+
+  return {
+    cleared: true,
+    matchNumbers: downstreamMatchNumbers,
+  };
+};
+
 const syncTournamentKnockoutFixtures = async (identifier, client = pool) => {
   const tournamentResult = await client.query(
     `SELECT id, name
@@ -537,6 +640,18 @@ const syncTournamentKnockoutFixtures = async (identifier, client = pool) => {
   }
 
   const tournamentId = tournamentResult.rows[0].id;
+
+  // Serialize knockout synchronization for this tournament.
+  // Concurrent match completions recheck league progress one at a time.
+  await client.query(
+    `
+      SELECT pg_advisory_xact_lock(
+        hashtext('bccuc-knockout:' || $1::text),
+        0
+      )
+    `,
+    [tournamentId]
+  );
 
   // Only synchronize tournaments with the expected knockout fixtures.
   const fixturesResult = await client.query(
@@ -561,6 +676,24 @@ const syncTournamentKnockoutFixtures = async (identifier, client = pool) => {
       fixture,
     ])
   );
+
+  const expectedFixtureTypes = {
+    25: "semi_final",
+    26: "semi_final",
+    27: "final",
+  };
+
+  for (const [matchNumber, expectedType] of Object.entries(
+    expectedFixtureTypes
+  )) {
+    const fixture = fixtures.get(Number(matchNumber));
+
+    if (!fixture || fixture.match_type !== expectedType) {
+      throw new Error(
+        `Knockout fixture ${matchNumber} must have match type "${expectedType}".`
+      );
+    }
+  }
 
   // Do not overwrite knockout fixtures that have already started.
   const leagueProgress = await client.query(
@@ -691,4 +824,5 @@ module.exports = {
   getTournamentByIdentifier,
   getTournamentStandings,
   syncTournamentKnockoutFixtures,
+  clearTournamentKnockoutAssignmentsAfterUndo,
 };

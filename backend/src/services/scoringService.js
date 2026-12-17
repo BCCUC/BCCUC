@@ -299,7 +299,7 @@ const withTransaction = async (callback) => {
 |--------------------------------------------------------------------------
 |
 | Calculates the result after the second regular innings is completed.
-| A tied match remains in progress for a Super Over.
+| A level score is awarded to the team that batted first.
 |
 */
 

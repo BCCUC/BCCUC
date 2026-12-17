@@ -269,7 +269,7 @@ test("includes teams with no matches and returns zero statistics", async () => {
   assert.equal(team.oversBowled, "0.0");
 });
 
-test("uses full innings quota for all-out batting and bowling calculations", async () => {
+test("uses full innings quota for all-out batting calculations only", async () => {
   configureDatabase();
 
   await getTournamentStandings(tournamentId);
@@ -282,18 +282,24 @@ test("uses full innings quota for all-out batting and bowling calculations", asy
 
   const sql = standingsQuery.sql;
 
+  // Only batting-side balls faced use the full innings quota.
   assert.equal(
     (sql.match(/WHEN i\.wickets >= 10/g) || []).length,
-    2
+    1
   );
 
   assert.equal(
     (sql.match(/THEN t\.overs_per_innings \* 6/g) || []).length,
-    2
+    1
+  );
+
+  // Bowling-side balls bowled use actual legal deliveries.
+  assert.match(
+    sql,
+    /SUM\(i\.legal_balls\)::bigint AS balls_bowled/
   );
 
   assert.match(sql, /SUM\(i\.total_runs\)/);
-  assert.match(sql, /ELSE i\.legal_balls/g);
 });
 
 test("rejects tournaments without exactly four teams in each group", async () => {
