@@ -142,8 +142,6 @@ function ScoreEntry() {
   const [incomingBatterId, setIncomingBatterId] = useState('')
   const [fielderId, setFielderId] = useState('')
 
-  const [byeRuns, setByeRuns] = useState('1')
-  const [legByeRuns, setLegByeRuns] = useState('1')
   const [runsCompleted, setRunsCompleted] = useState('1')
 
   const [selectedOversPerInnings, setSelectedOversPerInnings] = useState('4')
@@ -1373,75 +1371,66 @@ async function activateDoubleTrouble() {
   // --------------------------------------------------
 
   async function recordBackendDelivery(payload) {
-  if (
-    !activeInningsId ||
-    !backendInningsState ||
-    inningsComplete
-  ) {
-    setNotice('No active innings is available for scoring.')
-    return
-  }
+    if (
+      !activeInningsId ||
+      !backendInningsState ||
+      inningsComplete
+    ) {
+      setNotice('No active innings is available for scoring.')
+      return false
+    }
 
-  if (scoringBusy) return
+    if (scoringBusy) return false
 
-  try {
     setScoringBusy(true)
     setNotice('Saving delivery...')
 
-    const response = await addScoringDelivery(activeInningsId, {
-      strikerId: backendInningsState.striker_id,
-      nonStrikerId: backendInningsState.non_striker_id,
-      bowlerId: backendInningsState.current_bowler_id,
+    try {
+      // Save delivery using the existing API.
+      await addScoringDelivery(activeInningsId, {
+        strikerId: backendInningsState.striker_id,
+        nonStrikerId: backendInningsState.non_striker_id,
+        bowlerId: backendInningsState.current_bowler_id,
 
-      batterRuns: 0,
-      byes: 0,
-      legByes: 0,
-      wides: 0,
-      noBalls: 0,
-      penaltyRuns: 0,
+        batterRuns: 0,
+        byes: 0,
+        legByes: 0,
+        wides: 0,
+        noBalls: 0,
+        penaltyRuns: 0,
 
-      runsCompleted: 0,
-      battersCrossed: false,
+        runsCompleted: 0,
+        battersCrossed: false,
 
-      dismissalType: null,
-      dismissedPlayerId: null,
-      fielderId: null,
-      incomingBatterId: null,
+        dismissalType: null,
+        dismissedPlayerId: null,
+        fielderId: null,
+        incomingBatterId: null,
 
-      ...payload,
-    })
-
-    const result = response?.data
-
-    if (!applyDeliveryResult(result)) {
-      throw new Error(
-        'The delivery was saved, but the updated scoring state was not returned.'
-      )
+        ...payload,
+      })
+    } catch (error) {
+      setNotice(error.message || 'Unable to save the delivery.')
+      setScoringBusy(false)
+      return false
     }
 
-    setNotice('Delivery saved successfully.')
-
-    // Only perform the full refresh when the innings or target is complete.
-    // Normal deliveries no longer wait for three additional GET requests.
-    if (result.inningsCompleted || result.targetReached) {
+    try {
+      // Refresh innings state, scorecard and delivery history.
       await refreshScoringData(activeInningsId)
+
+      setNotice('Delivery saved successfully.')
+      return true
+    } catch (error) {
+      setNotice(
+        'Delivery saved, but score refresh failed. Please refresh the score.'
+      )
+      console.error('Score refresh error:', error)
+      return true
+    } finally {
+      setScoringBusy(false)
     }
-
-    return true
-  } catch (error) {
-    setNotice(
-      error.message || 'Unable to save the delivery.'
-    )
-
-    // Reconcile the display if the request failed or returned an
-    // unexpected response. The original error remains visible.
-    refreshScoringData(activeInningsId).catch(() => {})
-
-    return false
-  } finally {
-    setScoringBusy(false)
   }
-}
 
   function recordRuns(runs) {
     return recordBackendDelivery({
@@ -2306,80 +2295,6 @@ async function confirmRunOut() {
 
               </div>
 
-              {/* MAIN SCORE */}
-
-              <section className="score-summary-card">
-
-                <div className="score-summary-top">
-
-                  <div>
-                    <span className="score-team-label">
-                      {innings.battingTeam.toUpperCase()}
-                    </span>
-
-                    <div className="score-main-number">
-                      {innings.total}
-                      <span>/{innings.wickets}</span>
-                    </div>
-
-                    <p className="score-overs">
-                      Overs: {getOvers(innings.legalBalls)} /{' '}
-                      {innings.oversLimit}
-                      <span>·</span>
-                      Run rate: {getRunRate(
-                        innings.total,
-                        innings.legalBalls
-                      )}
-                    </p>
-                  </div>
-
-                  <div
-                    className={
-                      inningsComplete
-                        ? 'score-summary-status finished'
-                        : 'score-summary-status'
-                    }
-                  >
-                    <span className="score-status-dot" />
-                    {inningsComplete
-                      ? 'INNINGS COMPLETE'
-                      : 'SCORING IN PROGRESS'}
-                  </div>
-
-                </div>
-
-                <div className="score-summary-bottom">
-
-                  <div>
-                    <span>
-                      {chasing ? 'Target' : 'Target to chase'}
-                    </span>
-                    <strong>{chasing ? target : '—'}</strong>
-                  </div>
-
-                  <div>
-                    <span>Wickets remaining</span>
-                    <strong>{wicketsRemaining}</strong>
-                  </div>
-
-                  <div>
-                    <span>Legal deliveries</span>
-                    <strong>{innings.legalBalls}</strong>
-                  </div>
-
-                  {chasing && (
-                    <div>
-                      <span>Runs required</span>
-                      <strong>
-                        {Math.max(0, target - innings.total)}
-                      </strong>
-                    </div>
-                  )}
-
-                </div>
-
-              </section>
-
               {overNeedsNewBowler && (
   <section className="score-panel score-next-bowler">
     <span className="score-panel-eyebrow">
@@ -2459,6 +2374,362 @@ async function confirmRunOut() {
               <div className="score-entry-grid">
 
                 <div className="score-entry-left">
+
+                  {/* SCORING CONTROLS */}
+
+                  {!inningsComplete && (
+                    <section
+  className={`score-panel score-controls-panel ${
+    overNeedsNewBowler ? 'over-locked' : ''
+  }`}
+>
+
+                      <div className="score-panel-heading">
+                        <div>
+                          <span className="score-panel-eyebrow">
+                            SCORING CONTROLS
+                          </span>
+                          <h3>Record a delivery</h3>
+                        </div>
+                        <span className="score-control-hint">
+                          Select the outcome
+                        </span>
+                      </div>
+
+                     {/* DOUBLE-TROUBLE ACTIVATION */}
+
+{showDoubleTroubleButton && (
+  <div className="score-double-trouble">
+    <button
+      type="button"
+      className="score-primary-button"
+      onClick={activateDoubleTrouble}
+      disabled={scoringBusy || !canActivateDoubleTrouble}
+    >
+      {scoringBusy
+        ? 'Activating...'
+        : '⚡ Activate Double-Trouble'}
+    </button>
+
+    <p>
+  Activate before the first delivery of over {nextOverNumber}.
+</p>
+  </div>
+)}
+
+{powerPlayOverNumber !== null && (
+  <div className="score-double-trouble-active">
+    ⚡ Double-Trouble activated for over {powerPlayOverNumber}
+  </div>
+)}
+
+                      <div className="score-run-buttons">
+
+                        {[0, 1, 2, 3, 4, 6].map((runs) => (
+                          <button
+                            type="button"
+                            key={runs}
+                            className={`score-run-button ${
+                              runs === 4 || runs === 6
+                                ? 'boundary'
+                                : ''
+                            }`}
+                            onClick={() => recordRuns(runs)}
+                            disabled={scoringBusy}
+                          >
+                            {runs}
+                            <small>
+                              {runs === 0
+                                ? 'DOT'
+                                : runs === 4
+                                  ? 'FOUR'
+                                  : runs === 6
+                                    ? 'SIX'
+                                    : 'RUNS'}
+                            </small>
+                          </button>
+                        ))}
+
+                      </div>
+
+                      <div className="score-extras-buttons score-extra-actions">
+                        <button
+                          type="button"
+                          className="score-extra-wide"
+                          onClick={() => recordExtra('Wide')}
+                          disabled={scoringBusy}
+                        >
+                          <span className="score-extra-symbol">＋</span>
+                          <span>1 Wide</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="score-extra-noball"
+                          onClick={() => {
+                            setNoBallRunsCompleted('0')
+                            setShowNoBallPrompt(true)
+                          }}
+                          disabled={scoringBusy}
+                        >
+                          <span className="score-extra-symbol">＋</span>
+                          <span>1 No ball</span>
+                        </button>
+                      </div>
+
+                      {showNoBallPrompt && (
+                        <section className="no-ball-prompt" aria-label="No-ball scoring options">
+                          <div className="score-special-section-heading">
+                            <span className="score-special-icon">NB</span>
+                            <div>
+                              <h4> no-ball runs</h4>
+                              <p>Choose how the batter completed the runs.</p>
+                            </div>
+                          </div>
+
+                          <div className="no-ball-choice-grid">
+                            <button
+                              type="button"
+                              className="no-ball-choice no-ball-none"
+                              disabled={scoringBusy}
+                              onClick={() => {
+                                setShowNoBallPrompt(false)
+                                recordExtra('No ball', 0)
+                              }}
+                            >
+                              No runs
+                            </button>
+
+                            <label className="score-extra-input no-ball-running-select">
+                              <span>Runs completed by running</span>
+                              <select
+                                value={noBallRunsCompleted}
+                                onChange={(event) => setNoBallRunsCompleted(event.target.value)}
+                                disabled={scoringBusy}
+                              >
+                                <option value="1">1 run</option>
+                                <option value="2">2 runs</option>
+                                <option value="3">3 runs</option>
+                                <option value="4">4 runs</option>
+                              </select>
+                            </label>
+
+                            <button
+                              type="button"
+                              className="no-ball-choice no-ball-confirm"
+                              disabled={scoringBusy}
+                              onClick={() => {
+                                setShowNoBallPrompt(false)
+                                recordExtra('No ball', Number(noBallRunsCompleted), 'running')
+                              }}
+                            >
+                              Confirm running runs
+                            </button>
+
+                            <button
+                              type="button"
+                              className="no-ball-choice no-ball-boundary"
+                              disabled={scoringBusy}
+                              onClick={() => {
+                                setShowNoBallPrompt(false)
+                                recordExtra('No ball', 4, 'boundary')
+                              }}
+                            >
+                              FOUR <small>Boundary</small>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="no-ball-choice no-ball-boundary"
+                              disabled={scoringBusy}
+                              onClick={() => {
+                                setShowNoBallPrompt(false)
+                                recordExtra('No ball', 6, 'boundary')
+                              }}
+                            >
+                              SIX <small>Boundary</small>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="no-ball-choice no-ball-cancel"
+                              disabled={scoringBusy}
+                              onClick={() => setShowNoBallPrompt(false)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </section>
+                      )}
+
+                      {/* WICKET DETAILS — kept separate from extras */}
+                      <section className="score-wicket-section">
+                        <div className="score-special-section-heading wicket-heading">
+                          <span className="score-special-icon">W</span>
+                          <div>
+                            <h4>Wicket details</h4>
+                            <p>Choose the dismissal and replacement batter.</p>
+                          </div>
+                        </div>
+
+                        <div className="score-wicket-fields">
+                          <label className="score-extra-input">
+                            <span>Dismissal</span>
+                            <select
+                              value={dismissalType}
+                              onChange={(event) => setDismissalType(event.target.value)}
+                              disabled={scoringBusy}
+                            >
+                              <option value="bowled">Bowled</option>
+                              <option value="caught">Caught</option>
+                              <option value="lbw">LBW</option>
+                              <option value="run_out">Run out</option>
+                              <option value="stumped">Stumped</option>
+                              <option value="hit_wicket">Hit wicket</option>
+                              <option value="obstructing_field">Obstructing the field</option>
+                              <option value="hit_ball_twice">Hit the ball twice</option>
+                            </select>
+                          </label>
+
+                          {dismissalType !== 'run_out' && (
+                            <label className="score-extra-input">
+                              <span>Dismissed batter</span>
+                              <select
+                                value={dismissedPlayerId}
+                                onChange={(event) => setDismissedPlayerId(event.target.value)}
+                                disabled={scoringBusy}
+                              >
+                                <option value="">Select batter</option>
+                                {[striker, nonStriker].filter(Boolean).map((player) => (
+                                  <option key={player.id} value={player.id}>{player.name}</option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+
+                          <label className="score-extra-input">
+                            <span>Incoming batter</span>
+                            <select
+                              value={incomingBatterId}
+                              onChange={(event) => setIncomingBatterId(event.target.value)}
+                              disabled={scoringBusy}
+                            >
+                              <option value="">Select incoming batter</option>
+                              {availableBatters.map((player) => (
+                                <option key={player.player_id} value={player.player_id}>
+                                  {getPlayerName(player)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {['caught', 'run_out', 'stumped'].includes(dismissalType) && (
+                            <label className="score-extra-input">
+                              <span>Fielder</span>
+                              <select
+                                value={fielderId}
+                                onChange={(event) => setFielderId(event.target.value)}
+                                disabled={scoringBusy}
+                              >
+                                <option value="">Select fielder</option>
+                                {bowlingOptions.map((player) => (
+                                  <option key={player.player_id} value={player.player_id}>
+                                    {getPlayerName(player)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          className="score-wicket-button"
+                          onClick={recordWicket}
+                          disabled={scoringBusy}
+                        >
+                          <span>✕</span> WICKET
+                        </button>
+
+                        {showRunOutPrompt && (
+                          <div className="no-ball-prompt score-runout-prompt">
+                            <div className="score-special-section-heading">
+                              <span className="score-special-icon">RO</span>
+                              <div>
+                                <h4>Run out details</h4>
+                                <p>Enter completed runs and select the dismissed batter.</p>
+                              </div>
+                            </div>
+
+                            <label className="score-extra-input">
+                              <span>Completed runs</span>
+                              <select
+                                value={runOutRunsCompleted}
+                                onChange={(event) => setRunOutRunsCompleted(event.target.value)}
+                                disabled={scoringBusy}
+                              >
+                                <option value="0">None</option>
+                                <option value="1">1 run</option>
+                                <option value="2">2 runs</option>
+                                <option value="3">3 runs</option>
+                                <option value="4">4 runs</option>
+                              </select>
+                            </label>
+
+                            <label className="score-extra-input">
+                              <span>Dismissed batter</span>
+                              <select
+                                value={dismissedPlayerId}
+                                onChange={(event) => setDismissedPlayerId(event.target.value)}
+                                disabled={scoringBusy}
+                              >
+                                <option value="">Select dismissed batter</option>
+                                {[striker, nonStriker].filter(Boolean).map((player) => (
+                                  <option key={player.id} value={player.id}>{player.name}</option>
+                                ))}
+                              </select>
+                            </label>
+
+                            <div className="no-ball-options">
+                              <button type="button" onClick={confirmRunOut} disabled={scoringBusy}>Confirm run out</button>
+                              <button type="button" onClick={() => setShowRunOutPrompt(false)} disabled={scoringBusy}>Cancel</button>
+                            </div>
+                          </div>
+                        )}
+                      </section>
+
+                                            <div className="score-control-footer">
+                        <p>{notice}</p>
+
+                        <div className="score-history-actions">
+                          <button
+                            type="button"
+                            className="score-undo-button"
+                            disabled={
+                              scoringBusy ||
+                              !backendInningsState?.canUndo
+                            }
+                            onClick={undoLastAction}
+                          >
+                            ↶ Undo last action
+                          </button>
+
+                          <button
+                            type="button"
+                            className="score-undo-button"
+                            disabled={
+                              scoringBusy ||
+                              !backendInningsState?.canRedo
+                            }
+                            onClick={redoLastAction}
+                          >
+                            ↷ Redo last action
+                          </button>
+                        </div>
+                      </div>
+
+                    </section>
+                                    )}
 
                   {/* BATTERS */}
 
@@ -2652,480 +2923,6 @@ async function confirmRunOut() {
 
                   </section>
 
-                  {/* SCORING CONTROLS */}
-
-                  {!inningsComplete && (
-                    <section
-  className={`score-panel score-controls-panel ${
-    overNeedsNewBowler ? 'over-locked' : ''
-  }`}
->
-
-                      <div className="score-panel-heading">
-                        <div>
-                          <span className="score-panel-eyebrow">
-                            SCORING CONTROLS
-                          </span>
-                          <h3>Record a delivery</h3>
-                        </div>
-                        <span className="score-control-hint">
-                          Select the outcome
-                        </span>
-                      </div>
-
-                     {/* DOUBLE-TROUBLE ACTIVATION */}
-
-{showDoubleTroubleButton && (
-  <div className="score-double-trouble">
-    <button
-      type="button"
-      className="score-primary-button"
-      onClick={activateDoubleTrouble}
-      disabled={scoringBusy || !canActivateDoubleTrouble}
-    >
-      {scoringBusy
-        ? 'Activating...'
-        : '⚡ Activate Double-Trouble'}
-    </button>
-
-    <p>
-  Activate before the first delivery of over {nextOverNumber}.
-</p>
-  </div>
-)}
-
-{powerPlayOverNumber !== null && (
-  <div className="score-double-trouble-active">
-    ⚡ Double-Trouble activated for over {powerPlayOverNumber}
-  </div>
-)}
-
-                      <div className="score-run-buttons">
-
-                        {[0, 1, 2, 3, 4, 6].map((runs) => (
-                          <button
-                            type="button"
-                            key={runs}
-                            className={`score-run-button ${
-                              runs === 4 || runs === 6
-                                ? 'boundary'
-                                : ''
-                            }`}
-                            onClick={() => recordRuns(runs)}
-                            disabled={scoringBusy}
-                          >
-                            {runs}
-                            <small>
-                              {runs === 0
-                                ? 'DOT'
-                                : runs === 4
-                                  ? 'FOUR'
-                                  : runs === 6
-                                    ? 'SIX'
-                                    : 'RUNS'}
-                            </small>
-                          </button>
-                        ))}
-
-                      </div>
-
-                      <div className="score-extras-buttons">
-
-                        <button
-                          type="button"
-                          onClick={() => recordExtra('Wide')}
-                          disabled={scoringBusy}
-                        >
-                          +1 Wide
-                        </button>
-
-                        <button
-  type="button"
-  onClick={() => {
-    setNoBallRunsCompleted('0')
-    setShowNoBallPrompt(true)
-  }}
-  disabled={scoringBusy}
->
-  +1 No ball
-</button>
-
-{showNoBallPrompt && (
-  <div className="no-ball-prompt">
-    <h3>How did the batter score on the no-ball?</h3>
-
-    <div className="no-ball-options">
-      <button
-        type="button"
-        disabled={scoringBusy}
-        onClick={() => {
-          setShowNoBallPrompt(false)
-          recordExtra('No ball', 0)
-        }}
-      >
-        No runs
-      </button>
-    </div>
-
-    <label className="score-extra-input">
-      **Runs completed by running**
-
-      <select
-        value={noBallRunsCompleted}
-        onChange={(event) =>
-          setNoBallRunsCompleted(event.target.value)
-        }
-        disabled={scoringBusy}
-      >
-        <option value="1">1 run</option>
-        <option value="2">2 runs</option>
-        <option value="3">3 runs</option>
-        <option value="4">4 runs</option>
-      </select>
-    </label>
-
-    <button
-      type="button"
-      disabled={scoringBusy}
-      onClick={() => {
-        setShowNoBallPrompt(false)
-        recordExtra(
-          'No ball',
-          Number(noBallRunsCompleted),
-          'running'
-        )
-      }}
-    >
-      Confirm running runs
-    </button>
-
-    <div className="no-ball-options">
-      <button
-        type="button"
-        disabled={scoringBusy}
-        onClick={() => {
-          setShowNoBallPrompt(false)
-          recordExtra('No ball', 4, 'boundary')
-        }}
-      >
-        FOUR — Boundary
-      </button>
-
-      <button
-        type="button"
-        disabled={scoringBusy}
-        onClick={() => {
-          setShowNoBallPrompt(false)
-          recordExtra('No ball', 6, 'boundary')
-        }}
-      >
-        SIX — Boundary
-      </button>
-    </div>
-
-    <button
-      type="button"
-      disabled={scoringBusy}
-      onClick={() => setShowNoBallPrompt(false)}
-    >
-      Cancel
-    </button>
-  </div>
-)}
-
-                        <label className="score-extra-input">
-                          Bye
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={byeRuns}
-                            onChange={(event) =>
-                              setByeRuns(event.target.value)
-                            }
-                          />
-
-                          <button
-                            type="button"
-                            disabled={
-                              scoringBusy ||
-                              !Number.isInteger(Number(byeRuns)) ||
-                              Number(byeRuns) < 1 ||
-                              !Number.isInteger(Number(runsCompleted)) ||
-                              Number(runsCompleted) < 0 ||
-                              Number(runsCompleted) > Number(byeRuns)
-                            }
-                            onClick={() =>
-                              recordExtra('Bye', Number(byeRuns))
-                            }
-                          >
-                            Record
-                          </button>
-                        </label>
-
-                        <label className="score-extra-input">
-                          Leg bye
-                          <input
-                            type="number"
-                            min="1"
-                            step="1"
-                            value={legByeRuns}
-                            onChange={(event) =>
-                              setLegByeRuns(event.target.value)
-                            }
-                          />
-
-                          <button
-                            type="button"
-                            disabled={
-                              scoringBusy ||
-                              !Number.isInteger(Number(legByeRuns)) ||
-                              Number(legByeRuns) < 1 ||
-                              !Number.isInteger(Number(runsCompleted)) ||
-                              Number(runsCompleted) < 0 ||
-                              Number(runsCompleted) > Number(legByeRuns)
-                            }
-                            onClick={() =>
-                              recordExtra('Leg bye', Number(legByeRuns))
-                            }
-                          >
-                            Record
-                          </button>
-                        </label>
-
-                      </div>
-
-                      <label className="score-extra-input">
-                        Completed runs for byes / leg-byes
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={runsCompleted}
-                          onChange={(event) =>
-                            setRunsCompleted(event.target.value)
-                          }
-                        />
-                      </label>
-
-                      {/* WICKET DETAILS */}
-
-                      <div className="score-extras-buttons">
-
-                        <label className="score-extra-input">
-                          Dismissal
-                          <select
-                            value={dismissalType}
-                            onChange={(event) =>
-                              setDismissalType(event.target.value)
-                            }
-                            disabled={scoringBusy}
-                          >
-                            <option value="bowled">Bowled</option>
-                            <option value="caught">Caught</option>
-                            <option value="lbw">LBW</option>
-                            <option value="run_out">Run out</option>
-                            <option value="stumped">Stumped</option>
-                            <option value="hit_wicket">Hit wicket</option>
-                            <option value="obstructing_field">
-                              Obstructing the field
-                            </option>
-                            <option value="hit_ball_twice">
-                              Hit the ball twice
-                            </option>
-                          </select>
-                        </label>
-
-                        {dismissalType !== 'run_out' && (
-  <label className="score-extra-input">
-    Dismissed batter
-
-    <select
-      value={dismissedPlayerId}
-      onChange={(event) =>
-        setDismissedPlayerId(event.target.value)
-      }
-      disabled={scoringBusy}
-    >
-      <option value="">Select batter</option>
-
-      {[striker, nonStriker]
-        .filter(Boolean)
-        .map((player) => (
-          <option
-            key={player.id}
-            value={player.id}
-          >
-            {player.name}
-          </option>
-        ))}
-    </select>
-  </label>
-)}
-
-                        <label className="score-extra-input">
-                          Incoming batter
-                          <select
-                            value={incomingBatterId}
-                            onChange={(event) =>
-                              setIncomingBatterId(event.target.value)
-                            }
-                            disabled={scoringBusy}
-                          >
-                            <option value="">
-                              Select incoming batter
-                            </option>
-
-                            {availableBatters.map((player) => (
-                              <option
-                                key={player.player_id}
-                                value={player.player_id}
-                              >
-                                {getPlayerName(player)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-
-                      </div>
-
-                      {[
-                        'caught',
-                        'run_out',
-                        'stumped',
-                      ].includes(dismissalType) && (
-                        <label className="score-extra-input">
-                          Fielder
-                          <select
-                            value={fielderId}
-                            onChange={(event) =>
-                              setFielderId(event.target.value)
-                            }
-                            disabled={scoringBusy}
-                          >
-                            <option value="">Select fielder</option>
-
-                            {bowlingOptions.map((player) => (
-                              <option
-                                key={player.player_id}
-                                value={player.player_id}
-                              >
-                                {getPlayerName(player)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-
-                      <button
-                        type="button"
-                        className="score-wicket-button"
-                        onClick={recordWicket}
-                        disabled={scoringBusy}
-                      >
-                        <span>✕</span> WICKET
-                      </button>
-
-                      {showRunOutPrompt && (
-  <div className="no-ball-prompt">
-    <h3>Run Out Details</h3>
-
-    <label className="score-extra-input">
-      How many runs were completed before the wicket was broken?
-
-      <select
-        value={runOutRunsCompleted}
-        onChange={(event) =>
-          setRunOutRunsCompleted(event.target.value)
-        }
-        disabled={scoringBusy}
-      >
-        <option value="0">None</option>
-        <option value="1">1 run</option>
-        <option value="2">2 runs</option>
-        <option value="3">3 runs</option>
-        <option value="4">4 runs</option>
-      </select>
-    </label>
-
-    <label className="score-extra-input">
-      Which batter was dismissed?
-
-      <select
-        value={dismissedPlayerId}
-        onChange={(event) =>
-          setDismissedPlayerId(event.target.value)
-        }
-        disabled={scoringBusy}
-      >
-        <option value="">Select dismissed batter</option>
-
-        {[striker, nonStriker]
-          .filter(Boolean)
-          .map((player) => (
-            <option
-              key={player.id}
-              value={player.id}
-            >
-              {player.name}
-            </option>
-          ))}
-      </select>
-    </label>
-
-    <div className="no-ball-options">
-      <button
-        type="button"
-        onClick={confirmRunOut}
-        disabled={scoringBusy}
-      >
-        Confirm Run Out
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setShowRunOutPrompt(false)}
-        disabled={scoringBusy}
-      >
-        Cancel
-      </button>
-    </div>
-  </div>
-)}
-
-                                            <div className="score-control-footer">
-                        <p>{notice}</p>
-
-                        <div className="score-history-actions">
-                          <button
-                            type="button"
-                            className="score-undo-button"
-                            disabled={
-                              scoringBusy ||
-                              !backendInningsState?.canUndo
-                            }
-                            onClick={undoLastAction}
-                          >
-                            ↶ Undo last action
-                          </button>
-
-                          <button
-                            type="button"
-                            className="score-undo-button"
-                            disabled={
-                              scoringBusy ||
-                              !backendInningsState?.canRedo
-                            }
-                            onClick={redoLastAction}
-                          >
-                            ↷ Redo last action
-                          </button>
-                        </div>
-                      </div>
-
-                    </section>
-                                    )}
-
                   {inningsComplete && (
                     <section className="score-panel">
                       <div className="score-control-footer">
@@ -3165,6 +2962,81 @@ async function confirmRunOut() {
                 {/* RIGHT COLUMN */}
 
                 <aside className="score-entry-right">
+
+              {/* MAIN SCORE */}
+
+              <section className="score-summary-card">
+
+                <div className="score-summary-top">
+
+                  <div>
+                    <span className="score-team-label">
+                      {innings.battingTeam.toUpperCase()}
+                    </span>
+
+                    <div className="score-main-number">
+                      {innings.total}
+                      <span>/{innings.wickets}</span>
+                    </div>
+
+                    <p className="score-overs">
+                      Overs: {getOvers(innings.legalBalls)} /{' '}
+                      {innings.oversLimit}
+                      <span>·</span>
+                      Run rate: {getRunRate(
+                        innings.total,
+                        innings.legalBalls
+                      )}
+                    </p>
+                  </div>
+
+                  <div
+                    className={
+                      inningsComplete
+                        ? 'score-summary-status finished'
+                        : 'score-summary-status'
+                    }
+                  >
+                    <span className="score-status-dot" />
+                    {inningsComplete
+                      ? 'INNINGS COMPLETE'
+                      : 'SCORING IN PROGRESS'}
+                  </div>
+
+                </div>
+
+                <div className="score-summary-bottom">
+
+                  <div>
+                    <span>
+                      {chasing ? 'Target' : 'Target to chase'}
+                    </span>
+                    <strong>{chasing ? target : '—'}</strong>
+                  </div>
+
+                  <div>
+                    <span>Wickets remaining</span>
+                    <strong>{wicketsRemaining}</strong>
+                  </div>
+
+                  <div>
+                    <span>Legal deliveries</span>
+                    <strong>{innings.legalBalls}</strong>
+                  </div>
+
+                  {chasing && (
+                    <div>
+                      <span>Runs required</span>
+                      <strong>
+                        {Math.max(0, target - innings.total)}
+                      </strong>
+                    </div>
+                  )}
+
+                </div>
+
+              </section>
+
 
                   <section className="score-panel score-over-panel">
 
