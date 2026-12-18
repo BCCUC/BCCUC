@@ -195,7 +195,32 @@ const validateDeliveryInput = (input) => {
     );
   }
 
-    validateNonNegativeInteger(runsCompleted, "runsCompleted");
+      validateNonNegativeInteger(runsCompleted, "runsCompleted");
+
+  if (noBalls > 0) {
+    const validNoBallRunningRuns =
+      runsCompleted >= 0 &&
+      runsCompleted <= 4 &&
+      batterRuns === runsCompleted;
+
+    const validNoBallBoundary =
+      runsCompleted === 0 &&
+      [0, 4, 6].includes(batterRuns);
+
+    if (!validNoBallRunningRuns && !validNoBallBoundary) {
+      throw new Error(
+        "No-ball runs must be recorded as 0-4 running runs, a four boundary or a six boundary."
+      );
+    }
+  } else if (
+    dismissalType !== "run_out" &&
+    (batterRuns === 4 || batterRuns === 6) &&
+    runsCompleted > 0
+  ) {
+    throw new Error(
+      "Boundary runs cannot also be recorded as completed runs."
+    );
+  }
 
   if (typeof battersCrossed !== "boolean") {
     throw new Error("battersCrossed must be true or false.");
@@ -2427,22 +2452,6 @@ const recordDelivery = async ({
     fielderId,
     incomingBatterId,
   });
-
-  if (runsCompleted > batterRuns + byes + legByes) {
-    throw new Error(
-      "Completed runs cannot exceed batter runs, byes and leg-byes."
-    );
-  }
-
-  if (
-    dismissalType !== "run_out" &&
-    (batterRuns === 4 || batterRuns === 6) &&
-    runsCompleted > 0
-  ) {
-    throw new Error(
-      "Boundary runs cannot also be recorded as completed runs."
-    );
-  }
 
   if (
     wides > 0 &&
