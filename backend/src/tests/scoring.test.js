@@ -98,6 +98,87 @@ test("counts no-balls as runs conceded and balls faced", () => {
   assert.equal(result.ballsFaced, 1);
 });
 
+test("accepts four runs completed by running on a no-ball", () => {
+  const result = validateDeliveryInput({
+    ...validDelivery(),
+    noBalls: 1,
+    batterRuns: 4,
+    runsCompleted: 4,
+  });
+
+  assert.equal(result.batterRuns, 4);
+  assert.equal(result.runsCompleted, 4);
+  assert.equal(result.totalRuns, 5);
+  assert.equal(result.bowlerRunsConceded, 5);
+  assert.equal(result.isLegalDelivery, false);
+});
+
+test("accepts a four boundary on a no-ball without completed runs", () => {
+  const result = validateDeliveryInput({
+    ...validDelivery(),
+    noBalls: 1,
+    batterRuns: 4,
+    runsCompleted: 0,
+  });
+
+  assert.equal(result.batterRuns, 4);
+  assert.equal(result.runsCompleted, 0);
+  assert.equal(result.totalRuns, 5);
+  assert.equal(result.bowlerRunsConceded, 5);
+});
+
+test("accepts a six boundary on a no-ball without completed runs", () => {
+  const result = validateDeliveryInput({
+    ...validDelivery(),
+    noBalls: 1,
+    batterRuns: 6,
+    runsCompleted: 0,
+  });
+
+  assert.equal(result.batterRuns, 6);
+  assert.equal(result.runsCompleted, 0);
+  assert.equal(result.totalRuns, 7);
+  assert.equal(result.bowlerRunsConceded, 7);
+});
+
+test("rejects more than four completed running runs on a no-ball", () => {
+  assert.throws(
+    () =>
+      validateDeliveryInput({
+        ...validDelivery(),
+        noBalls: 1,
+        batterRuns: 5,
+        runsCompleted: 5,
+      }),
+    /No-ball runs/
+  );
+});
+
+test("rejects six runs recorded as completed running runs on a no-ball", () => {
+  assert.throws(
+    () =>
+      validateDeliveryInput({
+        ...validDelivery(),
+        noBalls: 1,
+        batterRuns: 6,
+        runsCompleted: 6,
+      }),
+    /No-ball runs/
+  );
+});
+
+test("continues rejecting completed runs on an ordinary boundary", () => {
+  assert.throws(
+    () =>
+      validateDeliveryInput({
+        ...validDelivery(),
+        batterRuns: 4,
+        runsCompleted: 4,
+      }),
+    /Boundary runs/
+  );
+});
+
 test("includes penalty runs in total but not bowler runs", () => {
   const result = validateDeliveryInput({
     ...validDelivery(),

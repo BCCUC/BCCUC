@@ -1451,38 +1451,39 @@ async function activateDoubleTrouble() {
     })
   }
 
-  function recordExtra(type, runs = 1) {
-  if (type === 'Wide') {
-    return recordBackendDelivery({
-      wides: runs,
-      runsCompleted: 0,
-    })
+   function recordExtra(type, runs = 1, scoringMode = 'running') {
+    if (type === 'Wide') {
+      return recordBackendDelivery({
+        wides: runs,
+        runsCompleted: 0,
+      })
+    }
+
+    if (type === 'No ball') {
+      const batterRuns = Number(runs)
+
+      return recordBackendDelivery({
+        noBalls: 1,
+        batterRuns,
+        runsCompleted:
+          scoringMode === 'boundary' ? 0 : batterRuns,
+      })
+    }
+
+    if (type === 'Bye') {
+      return recordBackendDelivery({
+        byes: runs,
+        runsCompleted: Number(runsCompleted),
+      })
+    }
+
+    if (type === 'Leg bye') {
+      return recordBackendDelivery({
+        legByes: runs,
+        runsCompleted: Number(runsCompleted),
+      })
+    }
   }
-
-  if (type === 'No ball') {
-  const completedRuns = Number(runs)
-
-  return recordBackendDelivery({
-    noBalls: 1,
-    batterRuns: completedRuns,
-    runsCompleted: completedRuns,
-  })
-}
-
-  if (type === 'Bye') {
-    return recordBackendDelivery({
-      byes: runs,
-      runsCompleted: Number(runsCompleted),
-    })
-  }
-
-  if (type === 'Leg bye') {
-    return recordBackendDelivery({
-      legByes: runs,
-      runsCompleted: Number(runsCompleted),
-    })
-  }
-}
 
   // --------------------------------------------------
   // RECORD WICKET
@@ -2751,7 +2752,7 @@ async function confirmRunOut() {
 
 {showNoBallPrompt && (
   <div className="no-ball-prompt">
-    <h3>Did the batter score any runs by running?</h3>
+    <h3>How did the batter score on the no-ball?</h3>
 
     <div className="no-ball-options">
       <button
@@ -2762,12 +2763,18 @@ async function confirmRunOut() {
           recordExtra('No ball', 0)
         }}
       >
-        No
+        No runs
       </button>
+    </div>
+
+    <label className="score-extra-input">
+      **Runs completed by running**
 
       <select
         value={noBallRunsCompleted}
-        onChange={(event) => setNoBallRunsCompleted(event.target.value)}
+        onChange={(event) =>
+          setNoBallRunsCompleted(event.target.value)
+        }
         disabled={scoringBusy}
       >
         <option value="1">1 run</option>
@@ -2775,26 +2782,54 @@ async function confirmRunOut() {
         <option value="3">3 runs</option>
         <option value="4">4 runs</option>
       </select>
+    </label>
+
+    <button
+      type="button"
+      disabled={scoringBusy}
+      onClick={() => {
+        setShowNoBallPrompt(false)
+        recordExtra(
+          'No ball',
+          Number(noBallRunsCompleted),
+          'running'
+        )
+      }}
+    >
+      Confirm running runs
+    </button>
+
+    <div className="no-ball-options">
+      <button
+        type="button"
+        disabled={scoringBusy}
+        onClick={() => {
+          setShowNoBallPrompt(false)
+          recordExtra('No ball', 4, 'boundary')
+        }}
+      >
+        FOUR — Boundary
+      </button>
 
       <button
         type="button"
         disabled={scoringBusy}
         onClick={() => {
           setShowNoBallPrompt(false)
-          recordExtra('No ball', Number(noBallRunsCompleted))
+          recordExtra('No ball', 6, 'boundary')
         }}
       >
-        Confirm
-      </button>
-
-      <button
-        type="button"
-        disabled={scoringBusy}
-        onClick={() => setShowNoBallPrompt(false)}
-      >
-        Cancel
+        SIX — Boundary
       </button>
     </div>
+
+    <button
+      type="button"
+      disabled={scoringBusy}
+      onClick={() => setShowNoBallPrompt(false)}
+    >
+      Cancel
+    </button>
   </div>
 )}
 
