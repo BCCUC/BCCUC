@@ -33,27 +33,21 @@ const POSTERS = [
 
 const HIGHLIGHTS = [
   {
-    title: 'Every performance has a story.',
-    description:
-      'Browse player profiles and statistics.',
+    title: 'Player Stats',
     link: '/player-stats',
-    linkText: 'Explore player stats',
+    linkText: 'View players',
     image: '/poster2.png',
   },
   {
-    title: 'Records are made to be challenged.',
-    description:
-      'Top run scorers, wicket takers and teams.',
+    title: 'Rankings',
     link: '/rankings',
     linkText: 'View rankings',
     image: '/poster3.png',
   },
   {
-    title: 'Stay close to every match.',
-    description:
-      'Follow scores and updates as they happen.',
+    title: 'Live Scores',
     link: '/live-scores',
-    linkText: 'Open match centre',
+    linkText: 'View matches',
     image: '/poster1.png',
   },
 ]
@@ -202,7 +196,7 @@ function Hero() {
                   fetchPriority={index === 0 ? 'high' : 'auto'}
                 />
                 <div className="lp-hero-shade" />
-                <div className="lp-hero-caption">
+                <div className="lp-hero-caption" aria-hidden="true">
                   <span className="lp-seam" aria-hidden="true" />
                   <p className="lp-hero-title">{poster.title}</p>
                   <p className="lp-hero-subtitle">{poster.subtitle}</p>
@@ -285,7 +279,7 @@ function Highlights() {
         <header className="lp-section-head">
           <div>
             <span className="lp-seam" aria-hidden="true" />
-            <h2 id="lp-highlights-title">The game, beyond the boundary.</h2>
+            <h2 id="lp-highlights-title">Explore BCCUC</h2>
           </div>
         </header>
 
@@ -300,7 +294,6 @@ function Highlights() {
                 <span className="lp-tile-shade" />
                 <span className="lp-tile-body">
                   <h3>{item.title}</h3>
-                  <p>{item.description}</p>
                   <span className="lp-tile-cta">
                     {item.linkText} <span aria-hidden="true">→</span>
                   </span>
@@ -377,11 +370,7 @@ function Membership() {
     <section className="lp-join" id="membership">
       <div className="lp-container lp-join-inner">
         <div className="lp-join-copy">
-          <h2>Be part of the game.</h2>
-          <p>
-            Create your account to join the BCCUC community. New registrations
-            are activated after administrator approval.
-          </p>
+          <h2>Join BCCUC</h2>
         </div>
         <div className="lp-join-actions">
           <Link to="/register" className="lp-btn lp-btn-white">
