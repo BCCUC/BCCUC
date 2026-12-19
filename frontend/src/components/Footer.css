@@ -30,3 +30,37 @@
     padding: 30px 5%;
   }
 }
+
+.bcc-footer-social {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+
+.bcc-footer-social a {
+  color: #e63946;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 0.2s ease;
+}
+
+.bcc-footer-social a:hover {
+  opacity: 0.75;
+  text-decoration: underline;
+}
+
+.bcc-instagram-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #e63946;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.bcc-instagram-link:hover {
+  transform: scale(1.15);
+  opacity: 0.8;
+}
