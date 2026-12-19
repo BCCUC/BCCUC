@@ -1,4 +1,3 @@
-
 import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
@@ -11,7 +10,6 @@ function Navbar() {
   const [showLogoutModal, setShowLogoutModal] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
-  const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   const navLinks = [
     { label: 'Home', path: '/', end: true },
@@ -22,8 +20,6 @@ function Navbar() {
     { label: 'Tournaments', path: '/tournaments' },
   ]
 
-  const closeMenu = () => setIsMenuOpen(false)
-
   const handleLogout = async () => {
     setIsSigningOut(true)
     setLogoutError('')
@@ -31,7 +27,6 @@ function Navbar() {
     try {
       await logout()
       setShowLogoutModal(false)
-      setIsMenuOpen(false)
       navigate('/', { replace: true })
     } catch (error) {
       console.error('Sign out failed:', error)
@@ -58,34 +53,22 @@ function Navbar() {
             to="/"
             className="bcc-brand"
             aria-label="BCCUC Home"
-            onClick={closeMenu}
           >
             <img
               src="/bccuc-logo.png"
               alt="BCCUC Cricket Club"
               className="bcc-brand-logo"
             />
-            <span className="bcc-brand-name">BCCUC</span>
-          </Link>
 
-          {/* MOBILE MENU BUTTON */}
-          <button
-            type="button"
-            className={`bcc-menu-toggle ${isMenuOpen ? 'is-open' : ''}`}
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={isMenuOpen}
-            aria-controls="bcc-navigation"
-          >
-            <span></span>
-            <span></span>
-            <span></span>
-          </button>
+            <span className="bcc-brand-name">
+              BCCUC
+            </span>
+          </Link>
 
           {/* NAVIGATION */}
           <nav
             id="bcc-navigation"
-            className={`bcc-nav-links ${isMenuOpen ? 'is-open' : ''}`}
+            className="bcc-nav-links"
             aria-label="Main navigation"
           >
             {navLinks.map((item) => (
@@ -93,7 +76,6 @@ function Navbar() {
                 key={item.path}
                 to={item.path}
                 end={item.end}
-                onClick={closeMenu}
                 className={({ isActive }) =>
                   `bcc-nav-link ${isActive ? 'is-active' : ''}`
                 }
@@ -104,13 +86,13 @@ function Navbar() {
           </nav>
 
           {/* AUTHENTICATION */}
-          <div className={`bcc-nav-auth ${isMenuOpen ? 'is-open' : ''}`}>
+          <div className="bcc-nav-auth">
+
             {isAuthenticated ? (
               <>
                 <Link
                   to="/dashboard"
                   className="bcc-nav-cta"
-                  onClick={closeMenu}
                 >
                   My Workspace
                 </Link>
@@ -118,10 +100,7 @@ function Navbar() {
                 <button
                   type="button"
                   className="bcc-nav-logout"
-                  onClick={() => {
-                    closeMenu()
-                    setShowLogoutModal(true)
-                  }}
+                  onClick={() => setShowLogoutModal(true)}
                   title={`Sign out ${member?.fullName || 'member'}`}
                 >
                   Sign Out
@@ -132,7 +111,6 @@ function Navbar() {
                 <Link
                   to="/login"
                   className="bcc-nav-login"
-                  onClick={closeMenu}
                 >
                   Sign In
                 </Link>
@@ -140,12 +118,12 @@ function Navbar() {
                 <Link
                   to="/register"
                   className="bcc-nav-cta"
-                  onClick={closeMenu}
                 >
                   Be a Member
                 </Link>
               </>
             )}
+
           </div>
         </div>
       </header>
@@ -167,6 +145,7 @@ function Navbar() {
             aria-labelledby="bcc-logout-title"
             aria-describedby="bcc-logout-description"
           >
+
             <button
               type="button"
               className="bcc-logout-close"
@@ -201,6 +180,7 @@ function Navbar() {
             )}
 
             <div className="bcc-logout-actions">
+
               <button
                 type="button"
                 className="bcc-logout-cancel"
@@ -218,11 +198,13 @@ function Navbar() {
               >
                 {isSigningOut ? 'Signing out...' : 'Yes, Sign Out'}
               </button>
+
             </div>
 
             <span className="bcc-logout-footer">
               BCCUC · MEMBER WORKSPACE
             </span>
+
           </section>
         </div>
       )}
