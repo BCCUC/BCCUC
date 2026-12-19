@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
@@ -9,6 +9,10 @@ import {
   getMatchScorecard,
 } from '../services/liveScoreService'
 import './LiveScores.css'
+
+/* ------------------------------------------------------------------
+   Formatting helpers
+------------------------------------------------------------------ */
 
 function formatMatchDate(value) {
   if (!value) return 'Date to be announced'
@@ -33,6 +37,15 @@ function formatOvers(legalBalls = 0) {
   return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`
 }
 
+function toTimestamp(value) {
+  const time = value ? new Date(value).getTime() : NaN
+  return Number.isNaN(time) ? 0 : time
+}
+
+/* ------------------------------------------------------------------
+   Data normalisation (API shapes unchanged)
+------------------------------------------------------------------ */
+
 function normalizeMatchStatus(status) {
   if (status === 'in_progress') return 'live'
   if (status === 'scheduled') return 'upcoming'
@@ -55,6 +68,7 @@ function normalizeTeam(team, innings, isBatting) {
       ? formatOvers(teamInnings.legal_balls)
       : null,
     batting: isBatting && teamInnings?.is_completed === false,
+    winner: false,
   }
 }
 
@@ -78,9 +92,15 @@ function normalizeFixture(match) {
     currentInnings?.batting_team_id === awayTeam.id
   )
 
+  if (status === 'completed' && match.winner_team_name) {
+    team1.winner = team1.name === match.winner_team_name
+    team2.winner = team2.name === match.winner_team_name
+  }
+
   return {
     id: match.id,
     status,
+    scheduledAt: toTimestamp(match.scheduled_at),
     format: match.match_format || 'Cricket',
     tournament: match.tournament_name || 'BCCUC Tournament',
     date: formatMatchDate(match.scheduled_at),
@@ -96,11 +116,10 @@ function normalizeFixture(match) {
     runRate: '--',
     target: '--',
     currentInnings: currentInnings
-      ? `${currentInnings.innings_number}${currentInnings.innings_number === 1 ? 'st' : 'nd'} Innings`
+      ? `${currentInnings.innings_number}${currentInnings.innings_number === 1 ? 'st' : 'nd'} innings`
       : '--',
     batsmen: [],
     bowlers: [],
-    scorecard: null,
   }
 }
 
@@ -121,9 +140,18 @@ function normalizeLiveMatch(match) {
     },
   ]
 
+  const mappedInnings = innings.map((item) => ({
+    batting_team_id: item.battingTeamId,
+    runs: item.runs,
+    wickets: item.wickets,
+    legal_balls: item.legalBalls,
+    is_completed: item.isCompleted,
+  }))
+
   return {
     id: match.match_id,
     status: 'live',
+    scheduledAt: toTimestamp(match.scheduled_at),
     format: match.match_format || 'Cricket',
     tournament: match.tournament_name || 'BCCUC Tournament',
     date: formatMatchDate(match.scheduled_at),
@@ -131,43 +159,38 @@ function normalizeLiveMatch(match) {
     venue: match.venue || 'Venue to be announced',
     team1: normalizeTeam(
       teams[0],
-      innings.map((item) => ({
-        batting_team_id: item.battingTeamId,
-        runs: item.runs,
-        wickets: item.wickets,
-        legal_balls: item.legalBalls,
-        is_completed: item.isCompleted,
-      })),
+      mappedInnings,
       currentInnings?.battingTeamId === teams[0].id
     ),
     team2: normalizeTeam(
       teams[1],
-      innings.map((item) => ({
-        batting_team_id: item.battingTeamId,
-        runs: item.runs,
-        wickets: item.wickets,
-        legal_balls: item.legalBalls,
-        is_completed: item.isCompleted,
-      })),
+      mappedInnings,
       currentInnings?.battingTeamId === teams[1].id
     ),
     result: 'Live match in progress.',
     runRate: currentInnings?.legalBalls
-      ? (
-          (currentInnings.runs * 6) /
-          currentInnings.legalBalls
-        ).toFixed(2)
+      ? ((currentInnings.runs * 6) / currentInnings.legalBalls).toFixed(2)
       : '0.00',
-    target: innings.length > 1
-      ? String(innings[0].runs + 1)
-      : '--',
+    target: innings.length > 1 ? String(innings[0].runs + 1) : '--',
     currentInnings: currentInnings
-      ? `${currentInnings.inningsNumber}${currentInnings.inningsNumber === 1 ? 'st' : 'nd'} Innings`
+      ? `${currentInnings.inningsNumber}${currentInnings.inningsNumber === 1 ? 'st' : 'nd'} innings`
       : '--',
     batsmen: [],
     bowlers: [],
-    scorecard: null,
   }
+}
+
+/* Live first, then soonest upcoming, then latest completed. */
+function sortMatches(list) {
+  const order = { live: 0, upcoming: 1, completed: 2 }
+
+  return [...list].sort((a, b) => {
+    if (order[a.status] !== order[b.status]) {
+      return order[a.status] - order[b.status]
+    }
+    if (a.status === 'upcoming') return a.scheduledAt - b.scheduledAt
+    return b.scheduledAt - a.scheduledAt
+  })
 }
 
 function getDismissalText(player) {
@@ -175,67 +198,68 @@ function getDismissalText(player) {
 
   if (!type) return 'Not out'
 
-  const bowler =
-    player.dismissed_by_name ||
-    player.bowler_name
-
+  const bowler = player.dismissed_by_name || player.bowler_name
   const fielder = player.fielder_name
 
   switch (type) {
     case 'bowled':
       return `b ${bowler || '—'}`
-
     case 'caught':
       return `c ${fielder || '—'} b ${bowler || '—'}`
-
     case 'lbw':
       return `lbw b ${bowler || '—'}`
-
     case 'run_out':
-      return fielder
-        ? `run out (${fielder})`
-        : 'run out'
-
+      return fielder ? `run out (${fielder})` : 'run out'
     case 'stumped':
       return `st ${fielder || '—'} b ${bowler || '—'}`
-
     case 'hit_wicket':
       return `hit wicket b ${bowler || '—'}`
-
     case 'retired_out':
       return 'retired out'
-
     case 'obstructing_field':
       return 'obstructing the field'
-
     case 'hit_ball_twice':
       return 'hit the ball twice'
-
     case 'timed_out':
       return 'timed out'
-
     default:
       return type.replaceAll('_', ' ')
   }
 }
 
 const filters = [
-  { label: 'All matches', value: 'all' },
   { label: 'Live', value: 'live' },
   { label: 'Upcoming', value: 'upcoming' },
   { label: 'Completed', value: 'completed' },
 ]
 
+const emptyMessages = {
+  live: {
+    title: 'No live matches right now',
+    text: 'Check the upcoming tab to see what is next.',
+  },
+  upcoming: {
+    title: 'No upcoming matches',
+    text: 'New fixtures will appear here once they are scheduled.',
+  },
+  completed: {
+    title: 'No completed matches yet',
+    text: 'Results will appear here after matches finish.',
+  },
+}
+
+/* ------------------------------------------------------------------
+   Hero scoreboard
+------------------------------------------------------------------ */
+
 function ScoreDigits({ value, className = '' }) {
   return (
-    <span
-      className={`ls-score-digits ${className}`}
-      aria-label={String(value)}
-    >
+    <span className={`ls-score-digits ${className}`} aria-label={String(value)}>
       {String(value ?? '--').split('').map((digit, index) => (
         <span
-          className="ls-score-digit"
+          className={`ls-score-digit ${digit === '.' ? 'is-dot' : ''}`}
           key={`${index}-${digit}`}
+          aria-hidden="true"
         >
           {digit}
         </span>
@@ -244,173 +268,144 @@ function ScoreDigits({ value, className = '' }) {
   )
 }
 
-function LiveScoreboard({ match }) {
+function LiveScoreboard({ match, nextMatch, onViewDetails }) {
   if (!match) {
     return (
-      <div className="ls-scoreboard ls-scoreboard-empty">
-        <span className="ls-board-label">BCCUC MATCH CENTRE</span>
-        <h2>No live match currently</h2>
-        <p>The next fixture will appear here when available.</p>
+      <div className="ls-board ls-board-empty">
+        <strong>No live match right now</strong>
+        <p>
+          {nextMatch
+            ? `Next up: ${nextMatch.team1.short} vs ${nextMatch.team2.short}, ${nextMatch.date} at ${nextMatch.time}`
+            : 'The next fixture will appear here when it is scheduled.'}
+        </p>
       </div>
     )
   }
 
   const battingTeam = match.team1.batting
     ? match.team1
-    : match.team2
+    : match.team2.batting
+      ? match.team2
+      : match.team1.score
+        ? match.team1
+        : match.team2
 
-  const [runs = '--', wickets = '--'] =
-    (battingTeam.score || '--/--').split('/')
-
-  const topBatter = match.batsmen?.[0]
-  const currentBowler = match.bowlers?.[0]
+  const otherTeam = battingTeam === match.team1 ? match.team2 : match.team1
+  const [runs = '0', wickets = '0'] = (battingTeam.score || '0/0').split('/')
 
   return (
-    <div className="ls-scoreboard-wrap">
-      <div className="ls-scoreboard">
-        <div className="ls-scoreboard-header">
-          <span>BCCUC CRICKET</span>
-          <span className="ls-board-live">
-            <i />
-            LIVE
-          </span>
+    <div className="ls-board">
+      <div className="ls-board-head">
+        <span className="ls-board-title" title={match.tournament}>
+          {match.tournament}
+        </span>
+        <span className="ls-board-live">
+          <i />
+          Live
+        </span>
+      </div>
+
+      <div className="ls-board-main">
+        <div className="ls-board-team">
+          <span className="ls-board-plate">{battingTeam.short}</span>
+          <small>batting</small>
         </div>
 
-        <div className="ls-board-teams">
-          <div>
-            <span className="ls-board-team-number">NO. 5</span>
-            <strong>{match.team1.short}</strong>
-          </div>
-
-          <span className="ls-board-vs">VS</span>
-
-          <div>
-            <span className="ls-board-team-number">NO. 4</span>
-            <strong>{match.team2.short}</strong>
-          </div>
+        <div
+          className="ls-board-score"
+          key={`${match.id}-${battingTeam.score}`}
+        >
+          <ScoreDigits value={runs} />
+          <span className="ls-board-slash">/</span>
+          <ScoreDigits value={wickets} />
         </div>
 
-        <div className="ls-board-total">
-          <span className="ls-board-heading">TOTAL</span>
-
-          <div
-            className="ls-board-main-score"
-            key={`${match.id}-${battingTeam.score}-${battingTeam.overs}`}
-          >
-            <ScoreDigits value={runs} />
-            <span className="ls-board-slash">/</span>
-            <ScoreDigits value={wickets} />
-          </div>
-
-          <span className="ls-board-batting-team">
-            {battingTeam.name} BATTING
-          </span>
+        <div className="ls-board-overs" key={`${match.id}-${battingTeam.overs}`}>
+          <small>Overs</small>
+          <ScoreDigits value={battingTeam.overs || '0.0'} className="is-small" />
         </div>
+      </div>
 
-        <div className="ls-board-details">
-          <div className="ls-board-detail">
-            <span className="ls-board-heading">FOR</span>
-            <div>
-              <ScoreDigits value={wickets} />
-              <small>WKTS</small>
-            </div>
-          </div>
-
-          <div className="ls-board-detail">
-            <span className="ls-board-heading">OVERS</span>
-            <ScoreDigits value={battingTeam.overs || '0.0'} />
-          </div>
-
-          <div className="ls-board-detail">
-            <span className="ls-board-heading">RUN RATE</span>
-            <ScoreDigits value={match.runRate || '--'} />
-          </div>
-
-          <div className="ls-board-detail">
-            <span className="ls-board-heading">TARGET</span>
-            <ScoreDigits value={match.target || '--'} />
-          </div>
+      <div className="ls-board-stats">
+        <div>
+          <small>Run rate</small>
+          <b>{match.runRate}</b>
         </div>
-
-        <div className="ls-board-player-details">
-          <div>
-            <span className="ls-board-heading">LAST MAN / BATTER</span>
-            <strong>
-              {topBatter
-                ? `${topBatter.name} ${topBatter.runs} (${topBatter.balls})`
-                : 'Details unavailable'}
-            </strong>
-          </div>
-
-          <div>
-            <span className="ls-board-heading">BOWLER</span>
-            <strong>
-              {currentBowler
-                ? `${currentBowler.name} ${currentBowler.wickets}/${currentBowler.runs}`
-                : 'Details unavailable'}
-            </strong>
-          </div>
+        <div>
+          <small>Target</small>
+          <b>{match.target}</b>
         </div>
-
-        <div className="ls-board-footer">
-          <span>{match.tournament}</span>
-          <span>{match.format} · {match.venue}</span>
+        <div>
+          <small>{otherTeam.short}</small>
+          <b>{otherTeam.score ? otherTeam.score : 'Yet to bat'}</b>
         </div>
+      </div>
 
-        <div className="ls-board-match-summary">
-          {match.result}
-        </div>
+      <div className="ls-board-foot">
+        <span>
+          {match.format} · {match.venue}
+        </span>
+        <button
+          type="button"
+          className="ls-board-link"
+          onClick={() => onViewDetails(match)}
+        >
+          Scorecard
+        </button>
       </div>
     </div>
   )
 }
 
+/* ------------------------------------------------------------------
+   Match card
+------------------------------------------------------------------ */
+
 function MatchCard({ match, onViewDetails }) {
   const isLive = match.status === 'live'
   const isUpcoming = match.status === 'upcoming'
-  const isCompleted = match.status === 'completed'
 
   return (
-    <article className="ls-match-card">
-      <div className="ls-match-top">
-        <div className="ls-match-tournament">
-          <span className="ls-tournament-dot" />
+    <article className={`ls-card ls-card-${match.status}`}>
+      <header className="ls-card-top">
+        <span className="ls-card-tournament" title={match.tournament}>
           {match.tournament}
-        </div>
+        </span>
 
-        <div className={`ls-status ls-status-${match.status}`}>
-          {isLive && <span className="ls-live-pulse" />}
+        <span className={`ls-status ls-status-${match.status}`}>
+          {isLive && <i className="ls-live-pulse" />}
           {match.status}
-        </div>
-      </div>
+        </span>
+      </header>
 
-      <div className="ls-match-meta">
-        <span>{match.format}</span>
-        <span>{match.date}</span>
-        {isUpcoming && <span>{match.time}</span>}
-      </div>
+      <p className="ls-card-meta">
+        {match.format} · {match.date}
+        {isUpcoming ? ` · ${match.time}` : ''}
+      </p>
 
       <div className="ls-teams">
-        {[match.team1, match.team2].map((team) => (
-          <div className="ls-team-row" key={team.short}>
+        {[match.team1, match.team2].map((team, index) => (
+          <div
+            className={`ls-team-row ${team.winner ? 'is-winner' : ''}`}
+            key={`${team.short}-${index}`}
+          >
             <div className="ls-team-identity">
-              <div className="ls-team-badge">{team.short}</div>
-              <strong>{team.name}</strong>
+              <span className="ls-team-badge">{team.short}</span>
+              <span className="ls-team-name">{team.name}</span>
+              {isLive && team.batting && (
+                <span className="ls-batting-tag">Batting</span>
+              )}
             </div>
 
             {isUpcoming ? (
-              <span className="ls-team-pending">VS</span>
+              <span className="ls-team-pending">vs</span>
             ) : (
               <div className="ls-team-score">
-                <strong>{team.score}</strong>
-                <span>{team.overs} overs</span>
+                <strong className={team.score ? '' : 'is-muted'}>
+                  {team.score || (isLive ? 'Yet to bat' : '—')}
+                </strong>
+                {team.overs && <span>{team.overs} ov</span>}
               </div>
-            )}
-
-            {isLive && team.batting && (
-              <span className="ls-batting-indicator">
-                Batting
-              </span>
             )}
           </div>
         ))}
@@ -418,39 +413,39 @@ function MatchCard({ match, onViewDetails }) {
 
       {isLive && (
         <div className="ls-live-summary">
-          <div>
-            <span>Current run rate</span>
-            <strong>{match.runRate}</strong>
-          </div>
-
-          <div>
-            <span>Innings</span>
-            <strong>{match.currentInnings}</strong>
-          </div>
+          <span>
+            RR <b>{match.runRate}</b>
+          </span>
+          {match.target !== '--' && (
+            <span>
+              Target <b>{match.target}</b>
+            </span>
+          )}
+          <span>
+            <b>{match.currentInnings}</b>
+          </span>
         </div>
       )}
 
-      <div className="ls-match-footer">
-        <p>
-          {isLive || isCompleted
-            ? match.result
-            : `Match starts at ${match.time}`}
-        </p>
+      <footer className="ls-card-footer">
+        <p>{isUpcoming ? `Starts at ${match.time}` : match.result}</p>
 
         <button
           type="button"
           className="ls-details-btn"
           onClick={() => onViewDetails(match)}
         >
-          {isLive || isCompleted
-            ? 'View scorecard'
-            : 'Match details'}
-          <span>→</span>
+          {isUpcoming ? 'Details' : 'Scorecard'}
+          <span aria-hidden="true">›</span>
         </button>
-      </div>
+      </footer>
     </article>
   )
 }
+
+/* ------------------------------------------------------------------
+   Details modal
+------------------------------------------------------------------ */
 
 function FallOfWickets({ wickets }) {
   if (!wickets?.length) return null
@@ -469,17 +464,13 @@ function FallOfWickets({ wickets }) {
               <strong>
                 {wicket.wicket_number}-{wicket.team_score}
               </strong>
-
-              <span>
-                {wicket.display_name || wicket.full_name}
-              </span>
+              <span>{wicket.display_name || wicket.full_name}</span>
             </div>
 
             <div className="ls-fow-details">
               <span>
                 Over {wicket.over_number}.{wicket.ball_in_over}
               </span>
-
               <span>
                 {getDismissalText({
                   dismissal_type: wicket.dismissal_type,
@@ -496,27 +487,42 @@ function FallOfWickets({ wickets }) {
   )
 }
 
-function MatchDetails({ match, onClose }) {
+function MatchDetails({ match, scorecardState, onClose }) {
+  useEffect(() => {
+    if (!match) return undefined
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [match?.id, onClose]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!match) return null
 
+  const { data: scorecard, loading, error } = scorecardState
   const isLive = match.status === 'live'
   const isUpcoming = match.status === 'upcoming'
 
-  const playerOfMatch = match.scorecard?.playerOfMatch
+  const playerOfMatch = scorecard?.playerOfMatch
 
-  const playerOfMatchBatting = match.scorecard?.innings
+  const playerOfMatchBatting = scorecard?.innings
     ?.flatMap((innings) => innings.batting || [])
     .find((player) => player.player_id === playerOfMatch?.player_id)
 
-  const playerOfMatchBowling = match.scorecard?.innings
+  const playerOfMatchBowling = scorecard?.innings
     ?.flatMap((innings) => innings.bowling || [])
     .find((player) => player.player_id === playerOfMatch?.player_id)
 
   return (
-    <div
-      className="ls-modal-backdrop"
-      onClick={onClose}
-    >
+    <div className="ls-modal-backdrop" onClick={onClose}>
       <section
         className="ls-detail-modal"
         role="dialog"
@@ -526,8 +532,12 @@ function MatchDetails({ match, onClose }) {
       >
         <div className="ls-modal-header">
           <div>
-            <span className="ls-kicker">MATCH CENTRE</span>
-            <h2 id="ls-detail-title">Match details</h2>
+            <h2 id="ls-detail-title">
+              {match.team1.short} vs {match.team2.short}
+            </h2>
+            <div className="ls-modal-meta">
+              {match.tournament} · {match.date} · {match.format}
+            </div>
           </div>
 
           <button
@@ -540,13 +550,9 @@ function MatchDetails({ match, onClose }) {
           </button>
         </div>
 
-        <div className="ls-modal-meta">
-          {match.tournament} · {match.date} · {match.format}
-        </div>
-
         <div className="ls-modal-score">
-          {[match.team1, match.team2].map((team) => (
-            <div className="ls-modal-team" key={team.short}>
+          {[match.team1, match.team2].map((team, index) => (
+            <div className="ls-modal-team" key={`${team.short}-${index}`}>
               <div className="ls-team-badge">{team.short}</div>
               <strong>{team.name}</strong>
 
@@ -564,41 +570,38 @@ function MatchDetails({ match, onClose }) {
 
         {isUpcoming ? (
           <div className="ls-detail-message">
-            <span className="ls-kicker">UPCOMING FIXTURE</span>
             <h3>{match.time}</h3>
             <p>{match.venue}</p>
-            <p>
-              Full scorecard will be available when the match begins.
-            </p>
+            <p>The full scorecard will be available when the match begins.</p>
           </div>
         ) : (
           <>
             <div className="ls-detail-result">
-              {isLive ? 'LIVE MATCH' : 'MATCH RESULT'}
+              {isLive ? 'Live match' : 'Match result'}
               <strong>{match.result}</strong>
             </div>
 
-            {match.scorecardLoading && (
+            {loading && (
               <div className="ls-detail-message">
-                <h3>Loading scorecard...</h3>
+                <h3>Loading scorecard…</h3>
                 <p>Fetching the latest match statistics.</p>
               </div>
             )}
 
-            {match.scorecardError && (
+            {error && (
               <div className="ls-detail-message">
                 <h3>Unable to load scorecard</h3>
-                <p>{match.scorecardError}</p>
+                <p>{error}</p>
               </div>
             )}
 
-            {match.scorecard?.innings?.map((innings) => (
+            {scorecard?.innings?.map((innings) => (
               <div className="ls-detail-section" key={innings.inningsId}>
                 <h3>
                   {innings.battingTeamName} — Innings {innings.inningsNumber}
                 </h3>
 
-                <p>
+                <p className="ls-innings-line">
                   {innings.score.runs}/{innings.score.wickets}
                   {' · '}
                   {innings.score.overs} overs
@@ -625,9 +628,7 @@ function MatchDetails({ match, onClose }) {
                     <tbody>
                       {innings.batting.map((player) => (
                         <tr key={player.player_id}>
-                          <td>
-                            {player.display_name || player.full_name}
-                          </td>
+                          <td>{player.display_name || player.full_name}</td>
                           <td className="ls-dismissal-cell">
                             {getDismissalText(player)}
                           </td>
@@ -661,9 +662,7 @@ function MatchDetails({ match, onClose }) {
                     <tbody>
                       {innings.bowling.map((player) => (
                         <tr key={player.player_id}>
-                          <td>
-                            {player.display_name || player.full_name}
-                          </td>
+                          <td>{player.display_name || player.full_name}</td>
                           <td>{player.overs}</td>
                           <td>{player.runs_conceded}</td>
                           <td>{player.wickets_taken}</td>
@@ -674,7 +673,7 @@ function MatchDetails({ match, onClose }) {
                   </table>
                 </div>
 
-                <p>
+                <p className="ls-extras">
                   Extras: {innings.extras.total}
                   {' (Byes: '}{innings.extras.byes}
                   {', Leg byes: '}{innings.extras.legByes}
@@ -688,15 +687,15 @@ function MatchDetails({ match, onClose }) {
 
         {playerOfMatch && (
           <div className="ls-detail-result">
-            PLAYER OF THE MATCH
+            Player of the match
             <strong>
               {playerOfMatch.display_name || playerOfMatch.full_name}
             </strong>
 
             {playerOfMatchBatting && (
               <p>
-                Batting: {playerOfMatchBatting.runs_scored} runs
-                ({playerOfMatchBatting.balls_faced} balls)
+                Batting: {playerOfMatchBatting.runs_scored} runs (
+                {playerOfMatchBatting.balls_faced} balls)
                 {' · '}4s: {playerOfMatchBatting.fours}
                 {' · '}6s: {playerOfMatchBatting.sixes}
                 {' · '}SR: {playerOfMatchBatting.strikeRate}
@@ -715,7 +714,7 @@ function MatchDetails({ match, onClose }) {
         )}
 
         <div className="ls-modal-venue">
-          <span>VENUE</span>
+          <span>Venue</span>
           <strong>{match.venue}</strong>
         </div>
       </section>
@@ -723,72 +722,62 @@ function MatchDetails({ match, onClose }) {
   )
 }
 
+/* ------------------------------------------------------------------
+   Page
+------------------------------------------------------------------ */
+
+const REFRESH_DEBOUNCE_MS = 400
+const REFRESH_POLL_MS = 30000
+
 function LiveScores() {
-  const [activeFilter, setActiveFilter] = useState('all')
-  const [selectedMatch, setSelectedMatch] = useState(null)
+  const [userFilter, setUserFilter] = useState(null)
   const [matches, setMatches] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [refreshTick, setRefreshTick] = useState(0)
 
-  const handleViewDetails = async (match) => {
-    setSelectedMatch({
-      ...match,
-      scorecard: null,
-      scorecardLoading: match.status !== 'upcoming',
-      scorecardError: '',
-    })
+  const [selectedId, setSelectedId] = useState(null)
+  const [scorecardState, setScorecardState] = useState({
+    data: null,
+    loading: false,
+    error: '',
+  })
 
-    if (match.status === 'upcoming') return
+  const requestCounter = useRef(0)
 
-    try {
-      const scorecard = await getMatchScorecard(match.id)
-
-      setSelectedMatch((current) =>
-        current?.id === match.id
-          ? {
-              ...current,
-              scorecard,
-              scorecardLoading: false,
-            }
-          : current
-      )
-    } catch (err) {
-      setSelectedMatch((current) =>
-        current?.id === match.id
-          ? {
-              ...current,
-              scorecardLoading: false,
-              scorecardError:
-                err.message || 'Unable to load the scorecard.',
-            }
-          : current
-      )
-    }
-  }
-
+  /* ---- Match list: socket + debounced refresh + polling fallback ---- */
   useEffect(() => {
     let active = true
+    let debounceTimer = null
 
     const refreshMatches = async () => {
+      const requestId = ++requestCounter.current
+
       try {
         const [fixtures, liveData] = await Promise.all([
           getAllTournamentFixtures(),
           getLiveMatches(),
         ])
 
-        if (!active) return
+        // Ignore unmounted pages and out-of-order (stale) responses.
+        if (!active || requestId !== requestCounter.current) return
 
-        const scheduledAndCompleted = fixtures
-          .filter((match) => match.status !== 'in_progress')
+        const liveMatches = liveData.map(normalizeLiveMatch)
+        const liveIds = new Set(liveMatches.map((match) => String(match.id)))
+
+        // Live data is the source of truth for running matches; fixtures
+        // fill in everything else (and any in-progress match the live
+        // feed did not return).
+        const otherMatches = fixtures
+          .filter((match) => !liveIds.has(String(match.id)))
           .map(normalizeFixture)
           .filter(Boolean)
 
-        const liveMatches = liveData.map(normalizeLiveMatch)
-
-        setMatches([...liveMatches, ...scheduledAndCompleted])
+        setMatches(sortMatches([...liveMatches, ...otherMatches]))
         setError('')
+        setRefreshTick((tick) => tick + 1)
       } catch (err) {
-        if (active) {
+        if (active && requestId === requestCounter.current) {
           setError(err.message || 'Unable to load match information.')
         }
       } finally {
@@ -796,41 +785,118 @@ function LiveScores() {
       }
     }
 
+    // Socket events can arrive in bursts (one per ball), so batch them.
+    const scheduleRefresh = () => {
+      clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(refreshMatches, REFRESH_DEBOUNCE_MS)
+    }
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) refreshMatches()
+    }
+
     refreshMatches()
 
-    const socket = connectScoreSocket(() => {
-      refreshMatches()
-    })
+    const socket = connectScoreSocket(scheduleRefresh)
+
+    // Safety net in case the socket drops silently.
+    const pollTimer = setInterval(() => {
+      if (!document.hidden) refreshMatches()
+    }, REFRESH_POLL_MS)
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     return () => {
       active = false
-      socket.disconnect()
+      clearTimeout(debounceTimer)
+      clearInterval(pollTimer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      socket?.disconnect?.()
     }
   }, [])
 
-  const filteredMatches = useMemo(() => {
-    if (activeFilter === 'all') return matches
-
-    return matches.filter(
-      (match) => match.status === activeFilter
-    )
-  }, [activeFilter, matches])
-
-  const liveCount = matches.filter(
-    (match) => match.status === 'live'
-  ).length
-
-  const upcomingCount = matches.filter(
-    (match) => match.status === 'upcoming'
-  ).length
-
-  const completedCount = matches.filter(
-    (match) => match.status === 'completed'
-  ).length
-
-  const liveMatch = matches.find(
-    (match) => match.status === 'live'
+  /* ---- Derived data ---- */
+  const counts = useMemo(
+    () => ({
+      live: matches.filter((match) => match.status === 'live').length,
+      upcoming: matches.filter((match) => match.status === 'upcoming').length,
+      completed: matches.filter((match) => match.status === 'completed').length,
+    }),
+    [matches]
   )
+
+  // Live matches take priority: until the visitor picks a tab, show live
+  // if there is any, otherwise upcoming, otherwise completed.
+  const defaultFilter = counts.live
+    ? 'live'
+    : counts.upcoming
+      ? 'upcoming'
+      : 'completed'
+
+  const activeFilter = userFilter || defaultFilter
+
+  const filteredMatches = useMemo(
+    () => matches.filter((match) => match.status === activeFilter),
+    [activeFilter, matches]
+  )
+
+  const liveMatch = matches.find((match) => match.status === 'live')
+  const nextMatch = matches.find((match) => match.status === 'upcoming')
+
+  /* ---- Scorecard modal ---- */
+  const selectedMatch = useMemo(
+    () => matches.find((match) => match.id === selectedId) || null,
+    [matches, selectedId]
+  )
+
+  const selectedStatus = selectedMatch?.status
+  // Live scorecards re-fetch whenever the match list refreshes.
+  const scorecardTick = selectedStatus === 'live' ? refreshTick : 0
+
+  useEffect(() => {
+    if (!selectedId || !selectedStatus || selectedStatus === 'upcoming') {
+      return undefined
+    }
+
+    let active = true
+
+    getMatchScorecard(selectedId)
+      .then((data) => {
+        if (active) setScorecardState({ data, loading: false, error: '' })
+      })
+      .catch((err) => {
+        if (!active) return
+        setScorecardState((current) => ({
+          ...current,
+          loading: false,
+          // Keep showing the last good scorecard on a background failure.
+          error: current.data
+            ? ''
+            : err.message || 'Unable to load the scorecard.',
+        }))
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedId, selectedStatus, scorecardTick])
+
+  const handleViewDetails = (match) => {
+    setScorecardState({
+      data: null,
+      loading: match.status !== 'upcoming',
+      error: '',
+    })
+    setSelectedId(match.id)
+  }
+
+  const closeDetails = () => setSelectedId(null)
+
+  const statusLabel = loading
+    ? 'Loading'
+    : error
+      ? 'Connection error'
+      : 'Updates automatically'
 
   return (
     <div className="ls-page">
@@ -838,99 +904,78 @@ function LiveScores() {
 
       <main>
         <section className="ls-hero">
-          <div className="ls-hero-glow" />
-
           <div className="ls-container ls-hero-content">
             <div className="ls-hero-copy">
-              <span className="ls-kicker">
-                BCCUC MATCH CENTRE
-              </span>
-
               <h1>
-                Every match.
-                <br />
-                <span>Every moment.</span>
+                Every match. <span>Every moment.</span>
               </h1>
 
               <p>
-                Follow the action, track match scores and stay connected
-                with every game in the BCCUC cricket community.
+                Live scores, fixtures and results from the BCCUC cricket
+                community.
               </p>
 
               <div className="ls-hero-stats">
                 <div>
-                  <strong>{liveCount}</strong>
-                  <span>Live matches</span>
+                  <strong>{counts.live}</strong>
+                  <span>Live</span>
                 </div>
-
                 <div>
-                  <strong>{upcomingCount}</strong>
+                  <strong>{counts.upcoming}</strong>
                   <span>Upcoming</span>
                 </div>
-
                 <div>
-                  <strong>{completedCount}</strong>
+                  <strong>{counts.completed}</strong>
                   <span>Completed</span>
                 </div>
               </div>
             </div>
 
-            <LiveScoreboard match={liveMatch} />
+            <div className="ls-board-wrap">
+              <LiveScoreboard
+                match={liveMatch}
+                nextMatch={nextMatch}
+                onViewDetails={handleViewDetails}
+              />
+            </div>
           </div>
         </section>
 
         <section className="ls-container ls-content">
           <div className="ls-section-heading">
-            <div>
-              <span className="ls-kicker">FOLLOW THE ACTION</span>
-              <h2>Match centre.</h2>
-              <p>
-                Scores, fixtures and results from across the competition.
-              </p>
-            </div>
+            <h2>Match centre</h2>
 
             <span className={`ls-data-label ${error ? 'ls-data-error' : ''}`}>
               <span />
-              {loading
-                ? 'Loading match data'
-                : error
-                  ? 'Connection error'
-                  : 'Live database'}
+              {statusLabel}
             </span>
           </div>
 
-          <div
-            className="ls-filter-bar"
-            role="tablist"
-            aria-label="Filter matches"
-          >
-            {filters.map((filter) => {
-              const count =
-                filter.value === 'all'
-                  ? matches.length
-                  : matches.filter(
-                      (match) => match.status === filter.value
-                    ).length
-
-              return (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeFilter === filter.value}
-                  className={
-                    activeFilter === filter.value ? 'is-active' : ''
-                  }
-                  key={filter.value}
-                  onClick={() => setActiveFilter(filter.value)}
-                >
-                  {filter.label}
-                  <span>{count}</span>
-                </button>
-              )
-            })}
+          <div className="ls-filter-bar" role="tablist" aria-label="Filter matches">
+            {filters.map((filter) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeFilter === filter.value}
+                className={activeFilter === filter.value ? 'is-active' : ''}
+                key={filter.value}
+                onClick={() => setUserFilter(filter.value)}
+              >
+                {filter.value === 'live' && counts.live > 0 && (
+                  <i className="ls-live-pulse" />
+                )}
+                {filter.label}
+                <span>{counts[filter.value]}</span>
+              </button>
+            ))}
           </div>
 
-          {filteredMatches.length > 0 ? (
+          {loading && matches.length === 0 ? (
+            <div className="ls-empty-state">
+              <h3>Loading matches…</h3>
+              <p>Fetching the latest scores and fixtures.</p>
+            </div>
+          ) : filteredMatches.length > 0 ? (
             <div className="ls-match-grid">
               {filteredMatches.map((match) => (
                 <MatchCard
@@ -942,25 +987,30 @@ function LiveScores() {
             </div>
           ) : (
             <div className="ls-empty-state">
-              <h3>No matches found</h3>
+              <h3>
+                {error && matches.length === 0
+                  ? 'Unable to load matches'
+                  : emptyMessages[activeFilter].title}
+              </h3>
               <p>
-                There are no matches in this category right now.
+                {error && matches.length === 0
+                  ? error
+                  : emptyMessages[activeFilter].text}
               </p>
             </div>
           )}
 
           <div className="ls-bottom-banner">
             <div>
-              <span className="ls-kicker">BE PART OF THE GAME</span>
               <h2>More than just watching cricket.</h2>
               <p>
-                Become a BCCUC member and take part in tournament
-                management and live score updates.
+                Become a BCCUC member and take part in tournament management
+                and live score updates.
               </p>
             </div>
 
             <Link to="/register" className="ls-bottom-btn">
-              Become a member <span>→</span>
+              Become a member <span aria-hidden="true">→</span>
             </Link>
           </div>
         </section>
@@ -970,7 +1020,8 @@ function LiveScores() {
 
       <MatchDetails
         match={selectedMatch}
-        onClose={() => setSelectedMatch(null)}
+        scorecardState={scorecardState}
+        onClose={closeDetails}
       />
     </div>
   )
