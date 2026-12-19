@@ -858,3 +858,19 @@
   }
 }
 
+/* Show only team name on cards */
+.team-card-captain,
+.team-card-player-count {
+  display: none !important;
+}
+
+.team-card-footer {
+  justify-content: center;
+  text-align: center;
+}
+
+.team-card-footer h3 {
+  width: 100%;
+  text-align: center;
+  margin: 0;
+}
