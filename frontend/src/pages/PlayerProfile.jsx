@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import Footer from '../components/Footer'
@@ -7,11 +6,47 @@ import teams from '../data/teams'
 import { getPlayerProfile } from '../services/playerService'
 import './PlayerProfile.css'
 import PlayerImage from '../components/PlayerImage'
+
 // ============================================
 // HELPERS
 // ============================================
 
 const DEFAULT_TEAM_COLOR = '#0878C9'
+
+// Tabs scroll to these section ids
+const TABS = [
+  { id: 'pp-overview', label: 'Overview' },
+  { id: 'pp-batting', label: 'Batting' },
+  { id: 'pp-bowling', label: 'Bowling' },
+  { id: 'pp-tournaments', label: 'Tournaments' },
+  { id: 'pp-seasons', label: 'Seasons' },
+  { id: 'pp-awards', label: 'Awards' },
+]
+
+// Team colours: `color` fills the hero, `accent` is the lighter/brighter
+// version used on dark backgrounds (labels, lines, buttons).
+const TEAM_THEMES = {
+  unityvipers:        { color: '#D62828', accent: '#FF5A5F' }, // red
+  unitylegends:       { color: '#F3F5F9', accent: '#FFFFFF' }, // white
+  brotherhoodxi:      { color: '#8F99A6', accent: '#C3CAD4' }, // grey
+  gladiators:         { color: '#7A1F2B', accent: '#E0566B' }, // maroon
+  royalmavericks:     { color: '#F6C90E', accent: '#F6C90E' }, // yellow
+  challengers:        { color: '#F57C00', accent: '#FF9A3D' }, // orange
+  streetstars:        { color: '#1E5BD8', accent: '#5B8DFF' }, // blue
+  friendshipwarriors: { color: '#5BC0F0', accent: '#5BC0F0' }, // sky blue
+}
+
+// Picks dark or white text for a given background colour
+function readableOn(hex = '') {
+  const value = String(hex).replace('#', '')
+  if (value.length !== 6) return '#ffffff'
+
+  const [r, g, b] = [0, 2, 4]
+    .map((i) => parseInt(value.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#0a1226' : '#ffffff'
+}
 
 function normalize(value = '') {
   return String(value).toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -23,6 +58,20 @@ function getPlayerTeam(player) {
     normalize(team.id) === normalize(player.team_name) ||
     normalize(team.name) === normalize(player.team_short_name)
   ))
+}
+
+function getTeamTheme(player, team) {
+  const names = normalize(
+    [player.team_name, player.team_short_name, team?.name, team?.id]
+      .filter(Boolean)
+      .join('')
+  )
+
+  const key = Object.keys(TEAM_THEMES).find((item) => names.includes(item))
+  if (key) return TEAM_THEMES[key]
+
+  const fallback = team?.primary || DEFAULT_TEAM_COLOR
+  return { color: fallback, accent: fallback }
 }
 
 function formatStat(value) {
@@ -53,218 +102,14 @@ function getInitials(name = 'Player') {
 }
 
 // ============================================
-// STATIC CRICKET PLAYER SILHOUETTE
+// SMALL COMPONENTS
 // ============================================
 
-function PlayerSilhouette({ color }) {
-  return (
-    <div className="pp-silhouette-wrap" aria-hidden="true">
-      <div className="pp-silhouette-light" />
-
-      <svg
-        className="pp-silhouette"
-        viewBox="0 0 500 620"
-        preserveAspectRatio="xMidYMax meet"
-      >
-        <defs>
-          <linearGradient id="pp-shirt" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor={color} />
-            <stop offset="100%" stopColor="#170D19" />
-          </linearGradient>
-
-          <linearGradient id="pp-body-shadow" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#050811" />
-            <stop offset="50%" stopColor="#111827" />
-            <stop offset="100%" stopColor="#030711" />
-          </linearGradient>
-
-          <linearGradient id="pp-bat-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#F1D7A3" />
-            <stop offset="100%" stopColor="#92643B" />
-          </linearGradient>
-        </defs>
-
-        {/* Bat behind player */}
-        <g transform="rotate(18 365 260)">
-          <rect
-            x="354"
-            y="65"
-            width="25"
-            height="330"
-            rx="7"
-            fill="url(#pp-bat-gradient)"
-          />
-          <rect
-            x="354"
-            y="42"
-            width="25"
-            height="65"
-            rx="8"
-            fill="#171B27"
-          />
-        </g>
-
-        {/* Head */}
-        <path
-          d="
-            M183 115
-            C183 55 214 24 253 24
-            C295 24 326 59 326 115
-            L317 187
-            C309 218 283 240 253 240
-            C220 240 195 215 189 184Z
-          "
-          fill="#050810"
-          stroke="#AAB4C4"
-          strokeOpacity=".35"
-          strokeWidth="3"
-        />
-
-        {/* Helmet */}
-        <path
-          d="
-            M174 118
-            C165 40 205 5 254 5
-            C310 5 339 50 333 119
-            L310 123
-            C310 73 286 49 253 49
-            C218 49 194 77 194 123Z
-          "
-          fill="#111827"
-        />
-
-        <path
-          d="M174 110 L334 110 L359 137 L329 147 L190 137Z"
-          fill="#A9B8CD"
-          stroke="#E7EDF5"
-          strokeWidth="3"
-        />
-
-        {/* Neck */}
-        <path
-          d="M218 210 L292 210 L300 270 L210 270Z"
-          fill="#080C16"
-        />
-
-        {/* Torso */}
-        <path
-          d="
-            M167 245
-            C193 224 218 222 253 230
-            C290 221 320 231 345 250
-            L393 414
-            C355 460 301 481 253 481
-            C203 481 148 459 112 414Z
-          "
-          fill="url(#pp-shirt)"
-          stroke="rgba(255,255,255,.22)"
-          strokeWidth="4"
-        />
-
-        {/* Jersey collar */}
-        <path
-          d="M216 237 L253 278 L291 237"
-          fill="none"
-          stroke="#E6C47A"
-          strokeWidth="8"
-          strokeLinejoin="round"
-        />
-
-        {/* Left arm */}
-        <path
-          d="
-            M169 257
-            C130 256 109 287 96 332
-            L56 423
-            C48 448 66 465 88 454
-            L127 426
-            L201 326Z
-          "
-          fill="#070B14"
-          stroke="#8793A6"
-          strokeOpacity=".2"
-          strokeWidth="3"
-        />
-
-        {/* Right arm */}
-        <path
-          d="
-            M344 260
-            C383 267 400 306 408 349
-            L438 419
-            C447 443 427 463 407 451
-            L373 423
-            L316 328Z
-          "
-          fill="#070B14"
-          stroke="#8793A6"
-          strokeOpacity=".2"
-          strokeWidth="3"
-        />
-
-        {/* Gloves */}
-        <path
-          d="M49 414 Q74 396 103 419 L112 446 Q92 476 64 463 Q43 450 49 414Z"
-          fill="#E8EDF4"
-        />
-
-        <path
-          d="M404 412 Q428 397 451 420 L455 449 Q432 474 409 456 Q394 442 404 412Z"
-          fill="#E8EDF4"
-        />
-
-        {/* Legs */}
-        <path
-          d="M142 445 L253 470 L249 579 L171 579 L125 513Z"
-          fill="#101B30"
-          stroke="#68768C"
-          strokeOpacity=".2"
-          strokeWidth="3"
-        />
-
-        <path
-          d="M253 470 L360 444 L389 513 L344 580 L256 580Z"
-          fill="#16243C"
-          stroke="#68768C"
-          strokeOpacity=".2"
-          strokeWidth="3"
-        />
-
-        {/* Shoes */}
-        <path
-          d="M170 560 L248 560 L252 600 L113 600 Q116 579 170 560Z"
-          fill="#E9EDF4"
-        />
-
-        <path
-          d="M260 560 L345 559 L398 600 L260 600Z"
-          fill="#E9EDF4"
-        />
-
-        {/* Ground shadow */}
-        <ellipse
-          cx="255"
-          cy="607"
-          rx="185"
-          ry="10"
-          fill="#000"
-          opacity=".45"
-        />
-      </svg>
-
-      <span className="pp-silhouette-caption">BCCUC • CRICKET</span>
-    </div>
-  )
-}
-
-// ============================================
-// STATISTICS CARD
-// ============================================
-
-function StatCard({ label, value, note, featured = false }) {
+function StatCard({ label, value, note, featured = false, index = 0 }) {
   return (
     <article
-      className={`pp-stat-card ${featured ? 'pp-stat-card-featured' : ''}`}
+      className={`pp-stat-card pp-reveal ${featured ? 'pp-stat-card-featured' : ''}`}
+      style={{ '--i': index }}
     >
       <div className="pp-stat-heading">
         <span className="pp-stat-label">{label}</span>
@@ -273,10 +118,24 @@ function StatCard({ label, value, note, featured = false }) {
 
       <strong className="pp-stat-value">{value ?? '—'}</strong>
 
-      {note && (
-        <small className="pp-stat-note">{note}</small>
-      )}
+      {note && <small className="pp-stat-note">{note}</small>}
     </article>
+  )
+}
+
+function Section({ id, kicker, title, text, children }) {
+  return (
+    <section className="pp-section" id={id}>
+      <div className="pp-section-heading">
+        <div>
+          <span className="pp-kicker">{kicker}</span>
+          <h2>{title}</h2>
+          <p>{text}</p>
+        </div>
+      </div>
+
+      {children}
+    </section>
   )
 }
 
@@ -290,6 +149,9 @@ function PlayerProfile() {
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [activeTab, setActiveTab] = useState(TABS[0].id)
+
+  const pageRef = useRef(null)
 
   // Existing API request - unchanged
   useEffect(() => {
@@ -322,6 +184,68 @@ function PlayerProfile() {
       isActive = false
     }
   }, [id])
+
+  // Layout only: stat card reveal + active tab tracking
+  useEffect(() => {
+    const root = pageRef.current
+    if (!root || loading || !profile) return undefined
+
+    const cards = root.querySelectorAll('.pp-reveal')
+
+    if (!('IntersectionObserver' in window)) {
+      cards.forEach((el) => el.classList.add('is-visible'))
+      return undefined
+    }
+
+    const revealObserver = new IntersectionObserver(
+      (entries, observer) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible')
+            observer.unobserve(entry.target)
+          }
+        })
+      },
+      { threshold: 0.15 }
+    )
+
+    cards.forEach((el) => revealObserver.observe(el))
+
+    const tabObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActiveTab(entry.target.id)
+        })
+      },
+      { rootMargin: '-30% 0px -60% 0px' }
+    )
+
+    TABS.forEach((tab) => {
+      const section = document.getElementById(tab.id)
+      if (section) tabObserver.observe(section)
+    })
+
+    return () => {
+      revealObserver.disconnect()
+      tabObserver.disconnect()
+    }
+  }, [profile, loading])
+
+  const goToSection = (sectionId) => {
+    const section = document.getElementById(sectionId)
+    if (!section) return
+
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+
+    section.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
+
+    setActiveTab(sectionId)
+  }
 
   // Loading
   if (loading) {
@@ -366,10 +290,10 @@ function PlayerProfile() {
 
   const team = getPlayerTeam(player)
 
-  const teamColor =
-    team?.id === 'brotherhood-xi'
-      ? '#228B22'
-      : team?.primary || DEFAULT_TEAM_COLOR
+  // Team colour drives the left side of the hero
+  const theme = getTeamTheme(player, team)
+  const teamColor = theme.color
+  const accentColor = theme.accent
 
   const teamName =
     player.team_name ||
@@ -381,12 +305,9 @@ function PlayerProfile() {
     player.display_name ||
     'Player'
 
-  const role = player.role || 'Player'
+  const [firstName, ...otherNames] = playerName.trim().split(/\s+/)
+  const lastName = otherNames.join(' ')
 
-  const initials = getInitials(playerName)
-
-  // These are optional field-name fallbacks.
-  // They do not affect the API request.
   const jerseyNumber =
     player.jersey_number ??
     player.jersey_no ??
@@ -394,50 +315,24 @@ function PlayerProfile() {
     player.number ??
     '—'
 
+  const playerAge = player.age ?? null
+
   const bestBowling = career.best_bowling
     ? `${formatStat(career.best_bowling.wickets)}/${formatStat(career.best_bowling.runsConceded)}`
     : '—'
 
   // ============================================
-  // CAREER OVERVIEW
+  // STAT GROUPS
   // ============================================
 
   const overviewStats = [
-    {
-      label: 'Matches Played',
-      value: formatStat(career.matches),
-      note: 'Career appearances',
-    },
-    {
-      label: 'Total Runs',
-      value: formatStat(career.runs),
-      note: 'Career runs scored',
-    },
-    {
-      label: 'Total Wickets',
-      value: formatStat(career.wickets),
-      note: 'Career wickets taken',
-    },
-    {
-      label: 'Batting Average',
-      value: formatDecimal(career.batting_average),
-      note: 'Runs per dismissal',
-    },
-    {
-      label: 'Highest Score',
-      value: formatStat(career.highest_score),
-      note: 'Best batting score',
-    },
-    {
-      label: 'Strike Rate',
-      value: formatDecimal(career.strike_rate),
-      note: 'Runs per 100 balls',
-    },
+    { label: 'Matches Played', value: formatStat(career.matches), note: 'Career appearances' },
+    { label: 'Total Runs', value: formatStat(career.runs), note: 'Career runs scored' },
+    { label: 'Total Wickets', value: formatStat(career.wickets), note: 'Career wickets taken' },
+    { label: 'Batting Average', value: formatDecimal(career.batting_average), note: 'Runs per dismissal' },
+    { label: 'Highest Score', value: formatStat(career.highest_score), note: 'Best batting score' },
+    { label: 'Strike Rate', value: formatDecimal(career.strike_rate), note: 'Runs per 100 balls' },
   ]
-
-  // ============================================
-  // BATTING STATISTICS
-  // ============================================
 
   const battingStats = [
     { label: 'Batting Innings', value: formatStat(career.batting_innings), note: 'Innings played' },
@@ -453,10 +348,6 @@ function PlayerProfile() {
     { label: 'Dismissals', value: formatStat(career.dismissals), note: 'Times dismissed' },
   ]
 
-  // ============================================
-  // BOWLING STATISTICS
-  // ============================================
-
   const bowlingStats = [
     { label: 'Bowling Innings', value: formatStat(career.bowling_innings), note: 'Innings bowled' },
     { label: 'Overs Bowled', value: career.bowling_overs ?? '—', note: `${formatStat(career.bowling_legal_balls)} legal balls` },
@@ -468,6 +359,13 @@ function PlayerProfile() {
     { label: 'Best Bowling', value: bestBowling, note: 'Wickets / runs conceded' },
   ]
 
+  const awardStats = [
+    { label: 'Player of the Match', value: formatStat(awards.player_of_match), note: 'Match awards' },
+    { label: 'Player of the Series', value: formatStat(awards.player_of_series), note: 'Tournament awards' },
+    { label: 'Best Batsman', value: formatStat(awards.best_batsman), note: 'Tournament awards' },
+    { label: 'Best Bowler', value: formatStat(awards.best_bowler), note: 'Tournament awards' },
+  ]
+
   // ============================================
   // RENDER
   // ============================================
@@ -475,9 +373,12 @@ function PlayerProfile() {
   return (
     <div
       className="pp-page"
+      ref={pageRef}
       style={{
         '--pp-team-color': teamColor,
-        '--pp-team-glow': `${teamColor}45`,
+        '--pp-accent': accentColor,
+        '--pp-on-accent': readableOn(accentColor),
+        '--pp-team-glow': `${accentColor}45`,
       }}
     >
       <Navbar />
@@ -489,62 +390,49 @@ function PlayerProfile() {
         ====================================== */}
 
         <section className="pp-hero">
-          <div className="pp-hero-pattern" />
+
+          {/* Stadium background */}
+          <div className="pp-stadium" aria-hidden="true">
+            <div className="pp-stadium-beams" />
+            <div className="pp-stadium-lights" />
+            <div className="pp-stadium-crowd" />
+            <div className="pp-stadium-flashes" />
+            <div className="pp-stadium-pitch" />
+          </div>
+
+          {/* Team colour wash on the left */}
+          <div className="pp-hero-teambg" aria-hidden="true" />
+          <div className="pp-hero-streaks" aria-hidden="true" />
 
           <div className="pp-container pp-hero-inner">
 
-            <Link to="/players" className="pp-back-link">
-              <span>←</span>
-              Back to Players
-            </Link>
+            <div className="pp-hero-topbar">
+              <Link to="/players" className="pp-back-link">
+                <span aria-hidden="true">←</span>
+                Back to Players
+              </Link>
+
+              <span className="pp-hero-label">Player Profile</span>
+            </div>
 
             <div className="pp-hero-grid">
 
-              {/* LEFT: PLAYER SILHOUETTE */}
+              {/* LEFT: PLAYER IMAGE */}
 
               <div className="pp-hero-art">
-                <div className="pp-art-circle" />
-                <div className="pp-art-ring" />
+                <div className="pp-art-glow" aria-hidden="true" />
 
                 <PlayerImage
-                   player={player}
+                  player={player}
                   className="pp-player-photo"
                 />
               </div>
 
-              {/* RIGHT: PLAYER INFORMATION */}
+              {/* RIGHT: TEAM LOGO + NAME + DETAILS */}
 
               <div className="pp-hero-information">
 
-                <div className="pp-brand-line">
-                  <span className="pp-bccuc-tag">BCCUC</span>
-                  <span className="pp-brand-label">PLAYER PROFILE</span>
-                </div>
-
-                <h1 className="pp-player-name">{playerName}</h1>
-
-                <div className="pp-player-id">
-                  <span>PLAYER ID</span>
-                  <strong>{String(player.id).slice(0, 8).toUpperCase()}</strong>
-                </div>
-
-                <div className="pp-hero-details">
-
-                  <div className="pp-jersey-box">
-                    <span>JERSEY NO.</span>
-                    <strong>{jerseyNumber}</strong>
-                  </div>
-
-                  <div className="pp-role-box">
-                    <span>PLAYER ROLE</span>
-                    <strong>{role}</strong>
-                    <small>{initials}</small>
-                  </div>
-
-                </div>
-
-                <div className="pp-hero-team">
-
+                <div className="pp-name-row">
                   <div className="pp-team-logo-wrap">
                     {team?.logo ? (
                       <img
@@ -559,16 +447,53 @@ function PlayerProfile() {
                     )}
                   </div>
 
-                  <div className="pp-team-info">
-                    <small>REPRESENTING</small>
-                    <strong>{teamName}</strong>
-                  </div>
-
+                  <h1 className="pp-player-name">
+                    <span>{firstName}</span>
+                    {lastName && <span>{lastName}</span>}
+                  </h1>
                 </div>
 
+                <dl className="pp-meta">
+                  {playerAge !== null && (
+                    <div>
+                      <dt>Age</dt>
+                      <dd>{playerAge}</dd>
+                    </div>
+                  )}
+
+                  <div>
+                    <dt>Team</dt>
+                    <dd>{teamName}</dd>
+                  </div>
+
+                  <div>
+                    <dt>Jersey</dt>
+                    <dd>{jerseyNumber}</dd>
+                  </div>
+                </dl>
+
               </div>
+
             </div>
           </div>
+
+          {/* TABS */}
+
+          <nav className="pp-tabs" aria-label="Profile sections">
+            <div className="pp-container pp-tabs-inner">
+              {TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={activeTab === tab.id ? 'active' : ''}
+                  aria-current={activeTab === tab.id ? 'true' : undefined}
+                  onClick={() => goToSection(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </nav>
         </section>
 
         {/* ======================================
@@ -577,101 +502,53 @@ function PlayerProfile() {
 
         <div className="pp-container pp-content">
 
-          {/* CAREER OVERVIEW */}
-
-          <section className="pp-section">
-
-            <div className="pp-section-heading">
-              <div>
-                <span className="pp-kicker">CAREER SUMMARY</span>
-                <h2>Career Overview</h2>
-                <p>
-                  Overall performance across all tournaments and seasons.
-                </p>
-              </div>
-
-              <span className="pp-section-index">01</span>
-            </div>
-
+          <Section
+            id="pp-overview"
+            kicker="CAREER SUMMARY"
+            title="Career Overview"
+            text="Overall performance across all tournaments and seasons."
+          >
             <div className="pp-stats-grid pp-overview-grid">
-              {overviewStats.map((stat) => (
-                <StatCard
-                  key={stat.label}
-                  {...stat}
-                  featured
-                />
+              {overviewStats.map((stat, index) => (
+                <StatCard key={stat.label} {...stat} index={index} featured />
               ))}
             </div>
+          </Section>
 
-          </section>
-
-          {/* BATTING */}
-
-          <section className="pp-section">
-
-            <div className="pp-section-heading">
-              <div>
-                <span className="pp-kicker">WITH THE BAT</span>
-                <h2>Batting Statistics</h2>
-                <p>
-                  A complete breakdown of the player's batting record.
-                </p>
-              </div>
-
-              <span className="pp-section-index">02</span>
-            </div>
-
+          <Section
+            id="pp-batting"
+            kicker="WITH THE BAT"
+            title="Batting Statistics"
+            text="A complete breakdown of the player's batting record."
+          >
             <div className="pp-stats-grid">
-              {battingStats.map((stat) => (
-                <StatCard key={stat.label} {...stat} />
+              {battingStats.map((stat, index) => (
+                <StatCard key={stat.label} {...stat} index={index % 4} />
               ))}
             </div>
+          </Section>
 
-          </section>
-
-          {/* BOWLING */}
-
-          <section className="pp-section">
-
-            <div className="pp-section-heading">
-              <div>
-                <span className="pp-kicker">WITH THE BALL</span>
-                <h2>Bowling Statistics</h2>
-                <p>
-                  A complete breakdown of the player's bowling record.
-                </p>
-              </div>
-
-              <span className="pp-section-index">03</span>
-            </div>
-
+          <Section
+            id="pp-bowling"
+            kicker="WITH THE BALL"
+            title="Bowling Statistics"
+            text="A complete breakdown of the player's bowling record."
+          >
             <div className="pp-stats-grid">
-              {bowlingStats.map((stat) => (
-                <StatCard key={stat.label} {...stat} />
+              {bowlingStats.map((stat, index) => (
+                <StatCard key={stat.label} {...stat} index={index % 4} />
               ))}
             </div>
+          </Section>
 
-          </section>
-
-          {/* TOURNAMENT PERFORMANCE */}
-
-          <section className="pp-section">
-
-            <div className="pp-section-heading">
-              <div>
-                <span className="pp-kicker">TOURNAMENT RECORD</span>
-                <h2>Tournament Performance</h2>
-                <p>
-                  Performance across individual tournaments.
-                </p>
-              </div>
-
-              <span className="pp-section-index">04</span>
-            </div>
-
+          <Section
+            id="pp-tournaments"
+            kicker="TOURNAMENT RECORD"
+            title="Tournament Performance"
+            text="Performance across individual tournaments."
+          >
             <div className="pp-table-wrap">
               <table className="pp-table">
-
                 <thead>
                   <tr>
                     <th>Tournament</th>
@@ -703,29 +580,18 @@ function PlayerProfile() {
                     </tr>
                   )}
                 </tbody>
-
               </table>
             </div>
+          </Section>
 
-          </section>
-
-          {/* SEASON PERFORMANCE */}
-
-          <section className="pp-section">
-
-            <div className="pp-section-heading">
-              <div>
-                <span className="pp-kicker">SEASON RECORD</span>
-                <h2>Season Performance</h2>
-                <p>Career performance grouped by season.</p>
-              </div>
-
-              <span className="pp-section-index">05</span>
-            </div>
-
+          <Section
+            id="pp-seasons"
+            kicker="SEASON RECORD"
+            title="Season Performance"
+            text="Career performance grouped by season."
+          >
             <div className="pp-table-wrap">
               <table className="pp-table">
-
                 <thead>
                   <tr>
                     <th>Season</th>
@@ -755,60 +621,24 @@ function PlayerProfile() {
                     </tr>
                   )}
                 </tbody>
-
               </table>
             </div>
+          </Section>
 
-          </section>
-
-          {/* CAREER AWARDS */}
-
-          <section className="pp-section">
-
-            <div className="pp-section-heading">
-              <div>
-                <span className="pp-kicker">CAREER HONOURS</span>
-                <h2>Career Awards</h2>
-                <p>
-                  Recognition earned throughout the player's career.
-                </p>
-              </div>
-
-              <span className="pp-section-index">06</span>
-            </div>
-
+          <Section
+            id="pp-awards"
+            kicker="CAREER HONOURS"
+            title="Career Awards"
+            text="Recognition earned throughout the player's career."
+          >
             <div className="pp-stats-grid pp-awards-grid">
-
-              <StatCard
-                label="Player of the Match"
-                value={formatStat(awards.player_of_match)}
-                note="Match awards"
-              />
-
-              <StatCard
-                label="Player of the Series"
-                value={formatStat(awards.player_of_series)}
-                note="Tournament awards"
-              />
-
-              <StatCard
-                label="Best Batsman"
-                value={formatStat(awards.best_batsman)}
-                note="Tournament awards"
-              />
-
-              <StatCard
-                label="Best Bowler"
-                value={formatStat(awards.best_bowler)}
-                note="Tournament awards"
-              />
-
+              {awardStats.map((stat, index) => (
+                <StatCard key={stat.label} {...stat} index={index} />
+              ))}
             </div>
 
             <div className="pp-table-wrap pp-award-table">
-
               <table className="pp-table">
-
                 <thead>
                   <tr>
                     <th>Tournament</th>
@@ -838,16 +668,11 @@ function PlayerProfile() {
                     </tr>
                   )}
                 </tbody>
-
               </table>
             </div>
-
-          </section>
-
-          {/* BOTTOM ACTIONS */}
+          </Section>
 
           <div className="pp-bottom-actions">
-
             <Link to="/players" className="pp-button pp-button-outline">
               ← Back to Players
             </Link>
@@ -855,7 +680,6 @@ function PlayerProfile() {
             <Link to="/live-scores" className="pp-button pp-button-primary">
               Explore Live Scores →
             </Link>
-
           </div>
 
         </div>

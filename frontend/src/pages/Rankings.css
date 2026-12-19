@@ -871,3 +871,450 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* =========================================
+   BCCUC RANKINGS - VISUAL UPGRADE
+========================================= */
+
+/* Brighter overall background */
+.rankings-page {
+  background:
+    radial-gradient(ellipse at 10% 15%, #e4efff 0%, transparent 38%),
+    radial-gradient(ellipse at 90% 55%, #edf4ff 0%, transparent 35%),
+    #f4f7fc;
+  color: #13264a;
+}
+
+/* Refined hero */
+.ucpl-hero {
+  min-height: 255px;
+  background:
+    radial-gradient(circle at 50% 120%, rgba(79, 139, 230, .45), transparent 65%),
+    linear-gradient(120deg, #102b58, #194b88 55%, #102b58);
+}
+
+.ucpl-hero-content h1 {
+  letter-spacing: -2.5px;
+}
+
+.ucpl-hero-content h1 span {
+  color: #f3c66b;
+}
+
+.ucpl-eyebrow {
+  color: #c6dcff;
+}
+
+/* Main section */
+.ranking-lists-section {
+  padding-top: 65px;
+  padding-bottom: 70px;
+}
+
+/* Leaderboard cards */
+.ranking-card {
+  border: 1px solid #e0e8f3;
+  border-radius: 18px;
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 8px 30px rgba(30, 65, 110, .07);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.ranking-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 15px 35px rgba(30, 65, 110, .12);
+}
+
+.ranking-card-topline {
+  height: 4px;
+  background: linear-gradient(90deg, #27a66b, #79d6a5);
+}
+
+.ranking-card-wickets .ranking-card-topline {
+  background: linear-gradient(90deg, #258bc6, #69c6df);
+}
+
+.ranking-card-header {
+  padding: 23px;
+}
+
+.ranking-card-icon {
+  border-radius: 14px;
+  background: #edf4fc;
+}
+
+/* Table heading */
+.ranking-card-table-heading {
+  background: #f1f5fa;
+  color: #687991;
+}
+
+/* Ranking rows */
+.ranking-row {
+  min-height: 72px;
+  padding: 11px 20px;
+  border-top-color: #edf1f6;
+  transition: background .2s ease, transform .2s ease;
+}
+
+.ranking-row:hover {
+  background: #f3f7fd;
+}
+
+/* Default rank */
+.ranking-position {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  border-radius: 9px;
+  background: #f0f3f8;
+  color: #52647d;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+/* 1st place - Gold */
+.ranking-row:nth-child(1) .ranking-position {
+  background: linear-gradient(135deg, #fff2bd, #e8bc4f);
+  color: #75500b;
+  box-shadow: 0 2px 8px rgba(220, 174, 60, .2);
+}
+
+/* 2nd place - Silver */
+.ranking-row:nth-child(2) .ranking-position {
+  background: linear-gradient(135deg, #f4f6f9, #bdc7d4);
+  color: #455366;
+  box-shadow: 0 2px 8px rgba(130, 145, 165, .15);
+}
+
+/* 3rd place - Bronze */
+.ranking-row:nth-child(3) .ranking-position {
+  background: linear-gradient(135deg, #f8ddc9, #c98b61);
+  color: #713d20;
+  box-shadow: 0 2px 8px rgba(180, 110, 65, .15);
+}
+
+/* Player avatars */
+.ranking-avatar {
+  background: linear-gradient(135deg, #183b70, #2865a8);
+  color: #fff;
+  border: 2px solid #e8eff8;
+}
+
+.ranking-row:nth-child(1) .ranking-avatar {
+  border-color: #e8c76e;
+  background: linear-gradient(135deg, #263f67, #a27b32);
+  color: #fff4cb;
+}
+
+.ranking-row:nth-child(2) .ranking-avatar {
+  border-color: #c6cdd7;
+}
+
+.ranking-row:nth-child(3) .ranking-avatar {
+  border-color: #d5a27f;
+}
+
+/* Player information */
+.ranking-player-info strong {
+  color: #172d4d;
+}
+
+.ranking-player-info small {
+  color: #7b899c;
+}
+
+.ranking-score {
+  color: #173b6d;
+  font-size: 17px;
+}
+
+/* Full rankings action */
+.ranking-full-button {
+  background: #fff;
+  color: #214b80;
+}
+
+.ranking-full-button:hover {
+  background: #173b6d;
+  color: white;
+}
+
+/* Year selector */
+.ranking-year-select {
+  border: 1px solid #d9e3f0;
+  box-shadow: 0 3px 10px rgba(30, 65, 110, .04);
+}
+
+.ranking-year-select:hover {
+  border-color: #7da5d5;
+}
+
+/* Champions */
+.champion-card {
+  border-color: #e0e8f3;
+  background: linear-gradient(145deg, #fff, #f5f8fd);
+  box-shadow: 0 6px 20px rgba(30, 65, 110, .045);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.champion-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 25px rgba(30, 65, 110, .1);
+}
+
+.champions-empty {
+  background: #fff;
+  border-color: #e0e8f3;
+}
+
+/* Section heading */
+.ranking-section-heading h2 {
+  color: #142b4d;
+}
+
+.ranking-section-heading p {
+  color: #718096;
+}
+
+/* Bottom button */
+.rank-bottom-action .lp-btn {
+  box-shadow: 0 6px 16px rgba(230, 57, 70, .17);
+}
+
+/* Tablet */
+@media (max-width: 900px) {
+  .ranking-cards-grid {
+    gap: 16px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 650px) {
+  .ucpl-hero {
+    min-height: 215px;
+  }
+
+  .ranking-lists-section {
+    padding-top: 45px;
+  }
+
+  .ranking-section-heading {
+    gap: 16px;
+  }
+
+  .ranking-row {
+    min-height: 66px;
+  }
+
+  .champions-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Small screens */
+@media (max-width: 380px) {
+  .pp-container {
+    width: calc(100% - 28px);
+  }
+
+  .ranking-row {
+    gap: 7px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+/* Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .rankings-page *,
+  .rankings-page *::before,
+  .rankings-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* =========================================
+   STATIC HERO + SEASON LEADERS STRIP
+========================================= */
+
+.ucpl-hero {
+  min-height: auto;
+  padding: 60px 0 0;
+}
+
+.ucpl-hero-content {
+  animation: none;
+  padding-bottom: 0;
+}
+
+.ucpl-hero-stats {
+  display: grid;
+  grid-template-columns: 1.3fr 1.3fr 1fr 1fr;
+  margin-top: 38px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+  background: rgba(255, 255, 255, .07);
+  backdrop-filter: blur(6px);
+  text-align: left;
+}
+
+.ucpl-stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 24px;
+  border-left: 1px solid rgba(255, 255, 255, .12);
+}
+
+.ucpl-stat:first-child {
+  border-left: 0;
+}
+
+.ucpl-stat small {
+  color: #a9c6ff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.ucpl-stat strong {
+  overflow: hidden;
+  color: #fff;
+  font-family: var(--bccuc-font-display, inherit);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ucpl-stat-lead strong {
+  color: #f3c66b;
+}
+
+.ucpl-stat span {
+  min-height: 1.4em;
+  color: #c4d2ed;
+  font-size: 12px;
+}
+
+/* =========================================
+   VIEW SWITCH (All / Batting / Bowling)
+========================================= */
+
+.ranking-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.ranking-view-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ranking-control-label {
+  color: var(--rank-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.ranking-view-switch {
+  display: inline-flex;
+  height: 43px;
+  padding: 4px;
+  border: 1px solid #d9e3f0;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(30, 65, 110, .04);
+}
+
+.ranking-view-switch button {
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #52647d;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background .2s ease, color .2s ease;
+}
+
+.ranking-view-switch button:hover {
+  background: #f0f4fa;
+}
+
+.ranking-view-switch button.is-active {
+  background: #173b6d;
+  color: #fff;
+}
+
+/* =========================================
+   FOCUSED (single list) LAYOUT
+========================================= */
+
+.ranking-cards-grid.is-focused {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+@media (max-width: 900px) {
+  .ucpl-hero-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ucpl-stat:nth-child(3) {
+    border-left: 0;
+  }
+
+  .ucpl-stat:nth-child(n + 3) {
+    border-top: 1px solid rgba(255, 255, 255, .12);
+  }
+
+  .ranking-controls {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 650px) {
+  .ucpl-hero {
+    padding-top: 45px;
+  }
+
+  .ucpl-hero-stats {
+    margin-top: 28px;
+  }
+
+  .ucpl-stat {
+    padding: 15px 16px;
+  }
+
+  .ucpl-stat strong {
+    font-size: 16px;
+  }
+
+  .ranking-controls,
+  .ranking-view-wrapper,
+  .ranking-view-switch {
+    width: 100%;
+  }
+
+  .ranking-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ranking-view-switch button {
+    flex: 1;
+  }
+}
