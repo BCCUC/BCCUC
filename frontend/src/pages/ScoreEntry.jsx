@@ -2741,7 +2741,7 @@ async function confirmRunOut() {
                         <button
   type="button"
   onClick={() => {
-    setNoBallRunsCompleted('0')
+    setNoBallRunsCompleted('1')
     setShowNoBallPrompt(true)
   }}
   disabled={scoringBusy}
