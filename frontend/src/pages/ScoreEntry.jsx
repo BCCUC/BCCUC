@@ -2467,7 +2467,7 @@ async function confirmRunOut() {
                           type="button"
                           className="score-extra-noball"
                           onClick={() => {
-                            setNoBallRunsCompleted('0')
+                            setNoBallRunsCompleted('1')
                             setShowNoBallPrompt(true)
                           }}
                           disabled={scoringBusy}
