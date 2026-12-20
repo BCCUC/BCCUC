@@ -1,3 +1,4 @@
+
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap');
 
 /* =========================================
@@ -24,20 +25,11 @@
   isolation: isolate;
 
   background:
-    radial-gradient(
-      ellipse at 50% 110%,
-      rgba(17, 92, 174, 0.65),
-      transparent 65%
-    ),
-    linear-gradient(
-      120deg,
-      #06132f,
-      #0b2857 45%,
-      #07132f
-    );
+    radial-gradient(ellipse at 50% 120%, rgba(255, 35, 65, 0.45), transparent 60%),
+    radial-gradient(circle at 10% 20%, rgba(150, 20, 55, 0.7), transparent 40%),
+    radial-gradient(circle at 90% 80%, rgba(210, 35, 65, 0.35), transparent 40%),
+    linear-gradient(125deg, #210713 0%, #4b0b20 35%, #76142d 65%, #250816 100%);
 }
-
-/* BACKGROUND CONTAINER */
 
 .teams-hero-bg {
   position: absolute;
@@ -45,9 +37,61 @@
   overflow: hidden;
   z-index: -1;
   pointer-events: none;
+  background:
+    linear-gradient(115deg, transparent 38%, rgba(255, 30, 60, 0.09) 48%, transparent 58%),
+    linear-gradient(65deg, transparent 35%, rgba(255, 255, 255, 0.045) 48%, transparent 60%);
 }
 
-/* BLUE LIGHT GLOWS */
+.teams-hero-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255,255,255,0.035) 45%,
+    transparent 70%
+  );
+  animation: ucplLightSweep 9s ease-in-out infinite;
+}
+
+.teams-hero-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(255, 35, 65, 0.18), transparent 55%),
+    linear-gradient(110deg, transparent 25%, rgba(255, 40, 65, 0.12) 48%, transparent 65%);
+  pointer-events: none;
+  animation: stadiumAtmosphere 8s ease-in-out infinite alternate;
+}
+
+@keyframes ucplLightSweep {
+  0%, 100% {
+    transform: translateX(-15%);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateX(15%);
+    opacity: 1;
+  }
+}
+
+@keyframes stadiumAtmosphere {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+/* =========================================
+   HERO GLOWS
+========================================= */
 
 .hero-glow {
   position: absolute;
@@ -56,27 +100,42 @@
 }
 
 .hero-glow-left {
-  width: 230px;
-  height: 230px;
-  background: rgba(0, 126, 255, 0.22);
-  left: 5%;
-  top: -130px;
+  width: 330px;
+  height: 330px;
+  left: -100px;
+  top: -200px;
+  background: rgba(255, 20, 55, 0.65);
+  filter: blur(85px);
 }
 
 .hero-glow-right {
-  width: 280px;
-  height: 280px;
-  background: rgba(0, 174, 220, 0.17);
-  right: 5%;
-  bottom: -190px;
+  width: 350px;
+  height: 350px;
+  right: -100px;
+  bottom: -230px;
+  background: rgba(220, 20, 60, 0.55);
+  filter: blur(90px);
 }
 
-/* CIRCULAR PATTERNS */
+@keyframes glowPulse {
+  from {
+    opacity: 0.55;
+    scale: 0.9;
+  }
+  to {
+    opacity: 1;
+    scale: 1.2;
+  }
+}
+
+/* =========================================
+   HERO ORBITS
+========================================= */
 
 .hero-orbit {
   position: absolute;
   border-radius: 50%;
-  border: 1px solid rgba(100, 181, 255, 0.24);
+  border: 1px solid rgba(255, 120, 140, 0.24);
 }
 
 .hero-orbit-one {
@@ -84,6 +143,7 @@
   height: 390px;
   left: -125px;
   top: -275px;
+  animation: orbitRotate 30s linear infinite;
 }
 
 .hero-orbit-two {
@@ -91,7 +151,8 @@
   height: 290px;
   left: -75px;
   top: -225px;
-  border-color: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.2);
+  animation: orbitRotate 24s linear infinite reverse;
 }
 
 .hero-orbit-three {
@@ -100,9 +161,21 @@
   right: -155px;
   bottom: -340px;
   border-color: rgba(80, 175, 255, 0.25);
+  animation: orbitRotate 35s linear infinite;
 }
 
-/* ABSTRACT GEOMETRIC SHAPES */
+@keyframes orbitRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =========================================
+   ABSTRACT SHAPES
+========================================= */
 
 .hero-shape {
   position: absolute;
@@ -115,13 +188,13 @@
   height: 280px;
   left: 23%;
   top: -35px;
-
   background: linear-gradient(
     180deg,
-    rgba(0, 166, 255, 0.08),
-    rgba(0, 166, 255, 0.25),
+    transparent,
+    rgba(255, 25, 55, 0.25),
     transparent
   );
+  animation: shapeFloat 7s ease-in-out infinite;
 }
 
 .hero-shape-two {
@@ -129,13 +202,14 @@
   height: 300px;
   right: 20%;
   top: -40px;
-
   background: linear-gradient(
     180deg,
     transparent,
-    rgba(28, 123, 220, 0.23),
+    rgba(255, 255, 255, 0.09),
+    rgba(255, 25, 55, 0.22),
     transparent
   );
+  animation: shapeFloat 9s ease-in-out infinite reverse;
 }
 
 .hero-shape-three {
@@ -143,20 +217,32 @@
   height: 250px;
   right: 31%;
   top: -15px;
-  background: rgba(255, 255, 255, 0.045);
+  background: rgba(255, 60, 85, 0.09);
+  animation: shapeFloat 6s ease-in-out infinite;
 }
 
-/* DIAGONAL LINES */
+@keyframes shapeFloat {
+  0%, 100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 22px;
+  }
+}
+
+/* =========================================
+   HERO ENERGY LINES
+========================================= */
 
 .hero-line {
   position: absolute;
   width: 280px;
   height: 2px;
-
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(91, 191, 255, 0.65),
+    rgba(255, 75, 100, 0.9),
+    rgba(255, 255, 255, 0.65),
     transparent
   );
 }
@@ -165,41 +251,25 @@
   left: -45px;
   top: 45%;
   transform: rotate(-35deg);
+  animation: lineShimmer 5s ease-in-out infinite;
 }
 
 .hero-line-right {
   right: -45px;
   bottom: 35%;
   transform: rotate(-35deg);
+  animation: lineShimmer 6s ease-in-out infinite reverse;
 }
 
-/* SUBTLE GRID */
-
-.teams-hero-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-
-  background-image:
-    linear-gradient(
-      rgba(255,255,255,0.035) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      90deg,
-      rgba(255,255,255,0.035) 1px,
-      transparent 1px
-    );
-
-  background-size: 42px 42px;
-
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    black 25%,
-    black 75%,
-    transparent
-  );
+@keyframes lineShimmer {
+  0%, 100% {
+    opacity: 0.25;
+    translate: -15px 0;
+  }
+  50% {
+    opacity: 1;
+    translate: 15px 0;
+  }
 }
 
 /* =========================================
@@ -214,28 +284,55 @@
 
 .teams-hero-content h1 {
   margin: 0;
-
   font-family: 'Barlow Condensed', sans-serif;
-  font-size: clamp(65px, 8vw, 88px);
+  font-size: clamp(72px, 9vw, 100px);
   font-weight: 900;
   line-height: 0.95;
-  letter-spacing: 5px;
-
-  color: #ffffff;
+  letter-spacing: 12px;
+  text-transform: uppercase;
+  color: #fff;
 
   text-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.35);
+    0 4px 5px rgba(0, 0, 0, 0.5),
+    0 0 25px rgba(255, 35, 65, 0.45),
+    0 0 60px rgba(255, 35, 65, 0.2);
+
+  animation: teamsTitleReveal 1s cubic-bezier(0.16,1,0.3,1) both;
 }
 
 .teams-hero-content p {
   margin: 13px 0 0;
-
   font-family: 'Rajdhani', sans-serif;
   font-size: 19px;
   font-weight: 600;
   letter-spacing: 1.5px;
+  color: #ffe1e6;
+  text-shadow: 0 2px 12px rgba(255, 20, 55, 0.3);
+  animation: teamsSubtitleReveal 1s ease 0.25s both;
+}
 
-  color: #dceaff;
+@keyframes teamsTitleReveal {
+  from {
+    opacity: 0;
+    transform: translateY(35px) scale(0.92);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes teamsSubtitleReveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* =========================================
@@ -288,33 +385,57 @@
 }
 
 /* =========================================
-   EQUAL SIZE TEAM CARDS
+   TEAM CARDS
 ========================================= */
 
 .team-card {
   grid-column: span 2;
-
   width: 100%;
   height: 225px;
   min-width: 0;
   box-sizing: border-box;
-
   display: flex;
   flex-direction: column;
-
   overflow: hidden;
   border-radius: 15px;
-
   text-decoration: none;
   color: inherit;
   background: var(--team-primary);
-
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 8px 22px rgba(0,0,0,0.22);
+  position: relative;
+  isolation: isolate;
 
   transition:
-    transform 0.3s ease,
-    box-shadow 0.3s ease;
+    transform 0.4s cubic-bezier(0.2,0.8,0.2,1),
+    box-shadow 0.4s ease;
+
+  animation: teamCardReveal 0.8s cubic-bezier(0.16,1,0.3,1) both;
+}
+
+/* STAGGERED ENTRANCE */
+
+.team-card:nth-child(1) { animation-delay: 0.08s; }
+.team-card:nth-child(2) { animation-delay: 0.16s; }
+.team-card:nth-child(3) { animation-delay: 0.24s; }
+.team-card:nth-child(4) { animation-delay: 0.32s; }
+.team-card:nth-child(5) { animation-delay: 0.40s; }
+.team-card:nth-child(6) { animation-delay: 0.48s; }
+.team-card:nth-child(7) { animation-delay: 0.56s; }
+.team-card:nth-child(8) { animation-delay: 0.64s; }
+
+@keyframes teamCardReveal {
+  from {
+    opacity: 0;
+    translate: 0 35px;
+    scale: 0.96;
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    filter: blur(0);
+  }
 }
 
 /* SECOND ROW - CENTERED */
@@ -346,13 +467,13 @@
   grid-row: 3;
 }
 
-/* HOVER */
+/* CARD HOVER */
 
 .team-card:hover {
-  transform: translateY(-6px);
-
+  transform: translateY(-9px) scale(1.015);
   box-shadow:
-    0 15px 30px rgba(0, 0, 0, 0.35);
+    0 18px 35px rgba(0,0,0,0.35),
+    0 0 18px color-mix(in srgb, var(--team-accent) 35%, transparent);
 }
 
 /* =========================================
@@ -361,21 +482,18 @@
 
 .team-card-banner {
   position: relative;
-
   flex: 1 1 auto;
   min-height: 0;
   height: auto;
-
   overflow: hidden;
-
   border-radius: 15px 15px 0 0;
 
   background:
     linear-gradient(
       135deg,
-      rgba(255, 255, 255, 0.12),
+      rgba(255,255,255,0.12),
       transparent 45%,
-      rgba(0, 0, 0, 0.06)
+      rgba(0,0,0,0.06)
     ),
     var(--team-banner);
 
@@ -391,7 +509,6 @@
   top: -35px;
   bottom: -20px;
   width: 95px;
-
   pointer-events: none;
   opacity: 0.95;
 }
@@ -411,12 +528,7 @@
       transparent 57%
     );
 
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    65% 100%,
-    0 100%
-  );
+  clip-path: polygon(0 0, 100% 0, 65% 100%, 0 100%);
 }
 
 .team-pattern-right {
@@ -434,12 +546,7 @@
       transparent 57%
     );
 
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 100%,
-    35% 100%
-  );
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 35% 100%);
 }
 
 /* BANNER TEXTURE */
@@ -453,11 +560,35 @@
     repeating-linear-gradient(
       145deg,
       transparent 0 38px,
-      rgba(255, 255, 255, 0.045) 39px 41px,
+      rgba(255,255,255,0.045) 39px 41px,
       transparent 42px 75px
     );
 
   pointer-events: none;
+}
+
+/* ANIMATED LIGHT SWEEP */
+
+.team-card-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+
+  background: linear-gradient(
+    115deg,
+    transparent 25%,
+    rgba(255,255,255,0.20) 50%,
+    transparent 75%
+  );
+
+  transform: translateX(-120%);
+  transition: transform 0.8s ease;
+}
+
+.team-card:hover .team-card-banner::after {
+  transform: translateX(120%);
 }
 
 /* =========================================
@@ -467,29 +598,40 @@
 .team-logo-wrap {
   position: relative;
   z-index: 2;
-
   width: 105px;
   height: 105px;
   flex-shrink: 0;
-
   display: flex;
   align-items: center;
   justify-content: center;
 
-  transition: transform 0.35s ease;
+  transition:
+    transform 0.45s cubic-bezier(0.2,0.8,0.2,1),
+    filter 0.4s ease;
 }
 
 .team-card:hover .team-logo-wrap {
-  transform: scale(1.07);
+  transform: scale(1.13) rotate(-3deg);
+  filter: drop-shadow(0 5px 12px rgba(0,0,0,0.3));
 }
 
 .team-logo {
   width: 100%;
   height: 100%;
   object-fit: contain;
-
-  /* Preserve original logo colours */
   mix-blend-mode: normal;
+}
+
+/* LOGO PLACEHOLDER */
+
+.team-logo-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 30px;
+  font-weight: 900;
+  color: var(--team-text, #fff);
 }
 
 /* =========================================
@@ -498,20 +640,15 @@
 
 .team-card-footer {
   position: relative;
-
   flex: 0 0 65px;
   min-height: 65px;
   height: 65px;
-
   box-sizing: border-box;
-
   display: flex;
   align-items: center;
   justify-content: center;
-
   padding: 12px 10px;
   text-align: center;
-
   background: var(--team-primary);
   border-radius: 0 0 15px 15px;
 }
@@ -521,17 +658,12 @@
 .team-card-footer::before {
   content: "";
   position: absolute;
-
   height: 20px;
   left: -5%;
   right: -5%;
   top: -15px;
-
   background: var(--team-primary);
-
-  border-radius:
-    50% 50% 0 0 /
-    85% 85% 0 0;
+  border-radius: 50% 50% 0 0 / 85% 85% 0 0;
 }
 
 /* TEAM NAME */
@@ -539,13 +671,56 @@
 .team-card-footer h3 {
   position: relative;
   z-index: 1;
-
   font-size: 16px;
   line-height: 1.35;
   font-weight: 800;
-
   color: var(--team-text);
   margin: 0;
+  transition: letter-spacing 0.3s ease;
+}
+
+.team-card:hover .team-card-footer h3 {
+  letter-spacing: 0.7px;
+}
+
+/* =========================================
+   LIVE TEAM DATA STATES
+========================================= */
+
+.teams-data-state {
+  width: 100%;
+  padding: 55px 20px;
+  text-align: center;
+  color: #fff;
+  background: rgba(16, 26, 60, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+}
+
+.teams-data-state h3 {
+  margin: 0 0 10px;
+}
+
+.teams-data-state p {
+  color: #aebbd4;
+}
+
+.teams-data-state button {
+  margin-top: 12px;
+  padding: 11px 22px;
+  border: 0;
+  border-radius: 7px;
+  background: #e5bd5c;
+  color: #080d29;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.team-card-captain,
+.team-card-player-count {
+  margin: 7px 0 0;
+  font-size: 13px;
+  opacity: 0.85;
 }
 
 /* =========================================
@@ -553,7 +728,6 @@
 ========================================= */
 
 @media (max-width: 1000px) {
-
   .teams-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 24px;
@@ -577,14 +751,13 @@
 ========================================= */
 
 @media (max-width: 600px) {
-
   .teams-hero {
     height: 175px;
   }
 
   .teams-hero-content h1 {
     font-size: 65px;
-    letter-spacing: 3px;
+    letter-spacing: 8px;
   }
 
   .teams-hero-content p {
@@ -643,13 +816,13 @@
 ========================================= */
 
 @media (max-width: 380px) {
-
   .teams-hero {
     height: 160px;
   }
 
   .teams-hero-content h1 {
-    font-size: 58px;
+    font-size: 55px;
+    letter-spacing: 6px;
   }
 
   .teams-hero-content p {
@@ -671,49 +844,33 @@
   }
 }
 
-/* Live team data states */
-.teams-data-state {
-  width: 100%;
-  padding: 55px 20px;
-  text-align: center;
-  color: #fff;
-  background: rgba(16, 26, 60, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
+/* =========================================
+   ACCESSIBILITY
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .teams-page *,
+  .teams-page *::before,
+  .teams-page *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-.teams-data-state h3 {
-  margin: 0 0 10px;
-}
-
-.teams-data-state p {
-  color: #aebbd4;
-}
-
-.teams-data-state button {
-  margin-top: 12px;
-  padding: 11px 22px;
-  border: 0;
-  border-radius: 7px;
-  background: #e5bd5c;
-  color: #080d29;
-  font-weight: 700;
-  cursor: pointer;
-}
-
+/* Show only team name on cards */
 .team-card-captain,
 .team-card-player-count {
-  margin: 7px 0 0;
-  font-size: 13px;
-  opacity: 0.85;
+  display: none !important;
 }
 
-.team-logo-placeholder {
-  display: grid;
-  place-items: center;
+.team-card-footer {
+  justify-content: center;
+  text-align: center;
+}
+
+.team-card-footer h3 {
   width: 100%;
-  height: 100%;
-  font-size: 30px;
-  font-weight: 900;
-  color: var(--team-text, #fff);
+  text-align: center;
+  margin: 0;
 }

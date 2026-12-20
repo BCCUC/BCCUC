@@ -310,39 +310,42 @@ function Dashboard() {
       <main className="dashboard-main">
         <div className="dashboard-shell">
 
-          {/* Welcome */}
+          {/* Welcome and primary action */}
           <section className="dashboard-welcome">
-            <div>
+            <div className="dashboard-welcome-copy">
               <span className="dashboard-eyebrow">
                 <span />
-                MEMBER WORKSPACE
+                BCCUC MEMBER AREA
               </span>
 
               <h1>
-                Welcome to your
-                <br />
-                <span>dashboard.</span>
+                Welcome back, <span>{memberName.split(' ')[0]}.</span>
               </h1>
-
-              <p>
-                Your BCCUC workspace for competitions, fixtures and live
-                cricket operations.
-              </p>
+              <p>Everything happening across your cricket community, in one place.</p>
             </div>
 
-            <div className="dashboard-member-card">
-              <div className="dashboard-member-avatar">
-                {memberName.charAt(0).toUpperCase()}
-              </div>
-
-              <div>
-                <small>MEMBER ACCOUNT</small>
-                <strong>{memberName}</strong>
-
-                <span className="dashboard-approved">
-                  <i />
-                  {memberStatus || 'Member account'}
+            <div className="dashboard-welcome-actions">
+              <Link to="/dashboard/live-scoring" className="dashboard-primary-cta">
+                <span className="dashboard-cta-icon">＋</span>
+                <span>
+                  <strong>Start a Match</strong>
+                  <small>Open live scoring</small>
                 </span>
+                <b>→</b>
+              </Link>
+
+              <div className="dashboard-member-card">
+                <div className="dashboard-member-avatar">
+                  {memberName.charAt(0).toUpperCase()}
+                </div>
+                <div>
+                  <small>MEMBER ACCOUNT</small>
+                  <strong>{memberName}</strong>
+                  <span className="dashboard-approved">
+                    <i />
+                    {memberStatus || 'Member account'}
+                  </span>
+                </div>
               </div>
             </div>
           </section>
@@ -374,58 +377,57 @@ function Dashboard() {
             <>
               {/* Live match resume section */}
               {resumableMatches.length > 0 && (
-                <section className="dashboard-section">
-                  <div className="dashboard-section-heading">
-                    <div>
+                <section className="dashboard-section dashboard-resume-section">
+                  <div className="dashboard-resume-heading">
+                    <div className="dashboard-resume-heading-copy">
                       <span className="dashboard-section-kicker">
+                        <span className="dashboard-live-pulse" />
                         LIVE OPERATIONS
                       </span>
-                      <h2>Resume match scoring</h2>
-                      <p>
-                        Continue an in-progress match without starting a
-                        duplicate innings.
-                      </p>
+                      <h2>Pick up where the match left off</h2>
+                      <p>Live matches ready for scoring to continue.</p>
                     </div>
-
-                    <span className="dashboard-status ongoing">
-                      {resumableMatches.length} in progress
-                    </span>
+                    <div className="dashboard-live-count">
+                      <span className="dashboard-live-count-dot" />
+                      <strong>{resumableMatches.length}</strong>
+                      <span>{resumableMatches.length === 1 ? 'MATCH LIVE' : 'MATCHES LIVE'}</span>
+                    </div>
                   </div>
 
-                  <div className="dashboard-fixture-list">
+                  <div className="dashboard-resume-grid">
                     {resumableMatches.map((match) => {
                       const matchId = getMatchId(match)
-
                       return (
-                        <article
-                          className="dashboard-fixture"
-                          key={matchId}
-                        >
-                          <div className="dashboard-fixture-date">
-                            <strong>LIVE</strong>
-                            <span>
-                              {match.tournament_name || 'Competition'}
+                        <article className="dashboard-resume-card" key={matchId}>
+                          <div className="dashboard-resume-card-top">
+                            <span className="dashboard-resume-live"><span />LIVE NOW</span>
+                            <span className="dashboard-resume-tournament">
+                              {match.tournament_name || 'BCCUC competition'}
                             </span>
                           </div>
-
-                          <div className="dashboard-fixture-details">
-                            <div>
+                          <div className="dashboard-resume-matchup">
+                            <div className="dashboard-resume-team">
+                              <span className="dashboard-resume-team-mark">1</span>
                               <strong>{getTeamName(match, 'home')}</strong>
-                              <span>vs</span>
+                            </div>
+                            <span className="dashboard-resume-vs">VS</span>
+                            <div className="dashboard-resume-team">
+                              <span className="dashboard-resume-team-mark">2</span>
                               <strong>{getTeamName(match, 'away')}</strong>
                             </div>
-
-                            <small>
-                              {match.venue || 'Match in progress'}
-                            </small>
                           </div>
-
-                          <Link
-                            to={`/dashboard/live-scoring?matchId=${matchId}&resume=1`}
-                            className="dashboard-panel-link"
-                          >
-                            Resume scoring →
-                          </Link>
+                          <div className="dashboard-resume-card-footer">
+                            <span className="dashboard-resume-venue">
+                              <span aria-hidden="true">⌖</span>
+                              {match.venue || 'Match in progress'}
+                            </span>
+                            <Link
+                              to={`/dashboard/live-scoring?matchId=${matchId}&resume=1`}
+                              className="dashboard-resume-button"
+                            >
+                              Resume scoring <span aria-hidden="true">→</span>
+                            </Link>
+                          </div>
                         </article>
                       )
                     })}
@@ -471,17 +473,14 @@ function Dashboard() {
                     <span className="dashboard-section-kicker">
                       YOUR COMPETITIONS
                     </span>
-                    <h2>Competition management</h2>
-                    <p>
-                      Select a competition to view its fixtures and status.
-                    </p>
+                    <h2>Your competitions</h2>
                   </div>
 
                   <Link
                     to="/tournaments"
                     className="dashboard-text-link"
                   >
-                    View public page <span>↗</span>
+                    All tournaments <span>↗</span>
                   </Link>
                 </div>
 
@@ -593,8 +592,7 @@ function Dashboard() {
                       <h2>
                         {activeCompetition?.short_name ||
                           activeCompetition?.name ||
-                          'Competition'}{' '}
-                        fixtures
+                          'Competition'} fixtures
                       </h2>
                     </div>
 
@@ -677,27 +675,10 @@ function Dashboard() {
                     QUICK ACCESS
                   </span>
 
-                  <h2>Match operations</h2>
-
-                  <p>
-                    Open the tools you need to manage BCCUC cricket
-                    activities.
-                  </p>
+                  <h2>Explore BCCUC</h2>
 
                   <Link
-  to="/dashboard/live-scoring"
-  className="dashboard-action-card"
->
-  <span className="dashboard-action-icon red">🏏</span>
-  <span>
-    <strong>Start a Match</strong>
-    <small>Set up a new match and begin live scoring</small>
-  </span>
-  <b>→</b>
-</Link>
-
-<Link
-  to="/live-scores"
+                    to="/live-scores"
   className="dashboard-action-card"
 >
   <span className="dashboard-action-icon green">📡</span>
@@ -741,9 +722,9 @@ function Dashboard() {
                 <div className="dashboard-panel-heading">
                   <div>
                     <span className="dashboard-section-kicker">
-                      WORKSPACE UPDATES
+                      MATCH HISTORY
                     </span>
-                    <h2>Recent match activity</h2>
+                    <h2>Latest updates</h2>
                   </div>
                 </div>
 

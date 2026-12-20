@@ -2,7 +2,7 @@
 /* =========================================
    BCCUC PLAYER STATISTICS
 ========================================= */
-
+                                       
 .ps-page {
   --ps-navy: var(--bccuc-night, #0a1530);
   --ps-navy-2: var(--bccuc-night-2, #13224a);
@@ -1150,5 +1150,71 @@
     scroll-behavior: auto !important;
     animation: none !important;
     transition: none !important;
+  }
+}                
+
+
+/* =========================================
+   PLAYER STATS - ANIMATION + RESPONSIVE ADDITIONS
+   Paste at the very END of PlayerStats.css
+========================================= */
+
+@keyframes ps-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* hero text enters once on load */
+.ps-hero h1,
+.ps-hero-description,
+.ps-hero-facts {
+  animation: ps-rise .7s cubic-bezier(.2,.8,.2,1) backwards;
+}
+
+.ps-hero-description { animation-delay: .1s; }
+.ps-hero-facts       { animation-delay: .2s; }
+
+/* cards stagger when the list changes (filter, sort, tab) */
+.ps-player-card,
+.ps-summary-card,
+.ps-leader-card {
+  animation: ps-rise .5s cubic-bezier(.2,.8,.2,1) backwards;
+}
+
+.ps-player-card:nth-child(2),
+.ps-summary-card:nth-child(2) { animation-delay: .06s; }
+.ps-player-card:nth-child(3),
+.ps-summary-card:nth-child(3) { animation-delay: .12s; }
+.ps-player-card:nth-child(4),
+.ps-summary-card:nth-child(4) { animation-delay: .18s; }
+.ps-player-card:nth-child(n+5) { animation-delay: .24s; }
+
+.ps-player-card:hover {
+  transform: translateY(-3px);
+}
+
+.ps-player-card {
+  transition: transform .2s, border-color .2s, box-shadow .2s;
+}
+
+/* category tabs: scroll instead of squashing on narrow screens */
+.ps-category-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ps-category-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* very small screens: stack the card metrics 2 x 2 */
+@media (max-width: 380px) {
+  .ps-player-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+  }
+
+  .ps-player-top {
+    flex-wrap: wrap;
   }
 }
