@@ -499,5 +499,3 @@ Please keep changes focused, maintainable, and consistent with the existing arch
 
 We are live now
 https://bccuc.vercel.app/
-
-Tested in Unity Complex Premier League UCPL
