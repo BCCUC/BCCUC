@@ -496,6 +496,3 @@ Please keep changes focused, maintainable, and consistent with the existing arch
 **BCCUC — Bringing Cricket Management Together.**
 
 🏏 Play. 📊 Perform. 🏆 Compete. ❤️ Celebrate Cricket.
-
-We are live now
-https://bccuc.vercel.app/
